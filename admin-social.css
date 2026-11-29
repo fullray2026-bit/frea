@@ -72,3 +72,22 @@ main{max-width:1500px;margin:18px auto}h1{font-size:28px;margin-bottom:8px}h2{fo
 .pipeline-error summary{cursor:pointer}
 .pipeline-error p{white-space:normal;overflow-wrap:anywhere;max-width:320px;margin:4px 0}
 .pipeline-empty{font-size:13px;margin:8px 0}
+
+.ai-revise{border:1px solid #ded2c4;border-radius:7px;padding:10px;margin:10px 0;background:#f5f0e8}
+.ai-revise h3{font-size:15px;margin:0 0 7px}
+.ai-revise label{font-size:13px;margin:0 0 7px}
+.ai-revise :is(button,input,select,textarea){font-size:13px;padding:6px 9px}
+.revise-tools{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.revise-tools small{font-size:12px;color:#85776b}
+#reviseTextFields{display:flex;gap:10px;flex-wrap:wrap}
+#reviseTextFields .inline{margin:0;gap:4px}
+#reviseTextFields input{width:auto}
+#reviseMessage{font-size:13px;margin:6px 0;white-space:pre-wrap}
+#reviseComparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0}
+#reviseComparison>div{min-width:0;font-size:13px;border:1px solid #ded2c4;padding:8px;background:#fffdf9;border-radius:5px}
+#reviseComparison p{white-space:pre-wrap;overflow-wrap:anywhere}
+#reviseComparison img{display:block;width:100%;max-height:320px;object-fit:contain}
+#draftImageSlotField{font-size:13px;margin:0 0 6px}
+@media(max-width:650px){#reviseComparison{grid-template-columns:1fr}}
+
+.ai-revise #reviseInstruction{min-height:62px;height:62px}
