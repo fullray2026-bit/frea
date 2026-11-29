@@ -905,6 +905,10 @@
   async function savePersonalRequest(card) {
     const id = card.dataset.personalId;
     const button = card.querySelector("[data-save-personal]");
+    if(button.disabled)return;
+    let saveMessage=card.querySelector(".personal-save-message");
+    if(!saveMessage){saveMessage=document.createElement("p");saveMessage.className="personal-save-message";saveMessage.setAttribute("role","alert");saveMessage.tabIndex=-1;saveMessage.style.cssText="grid-column:1/-1;margin:5px 0 0;font-size:13px;color:#a33f35;white-space:normal";card.querySelector(".personal-order-controls").append(saveMessage);}
+    saveMessage.textContent="";
     if(!window.FreaPersonalQuote.validate(card,true)) return;
     recalculatePersonalQuote(card);
     const unitPrices = [...card.querySelectorAll("[data-quote-unit]")].map(input => Math.max(0, Math.round(Number(input.value) || 0)));
@@ -949,7 +953,7 @@
         }).abortSignal(controller.signal)),
         timeout
       ]);
-      if (error) {if(error.code==="40001"){card.querySelector("[data-personal-note]").focus();throw new Error("這筆代購單已被其他視窗更新，尚未覆蓋資料；目前輸入已保留，請先複製需要保留的內容，再重新整理核對。");}throw error;}
+      if (error) {if(error.code==="40001"||error.code==="PT409"){card.querySelector("[data-personal-note]").focus();throw new Error("這筆代購單已被其他視窗更新，尚未覆蓋資料；目前輸入已保留，請先複製需要保留的內容，再重新整理核對。");}throw error;}
       if (!data) throw new Error("未收到儲存結果，請重新整理確認。");
       const request = personalRequests.find(item => String(item.id) === String(id));
       if (request) Object.assign(request, data);
@@ -957,6 +961,7 @@
       renderPersonalRequests();
     } catch (error) {
       button.textContent = "儲存失敗，重試";
+      saveMessage.textContent=error.message||"儲存失敗，輸入內容已保留。";saveMessage.focus({preventScroll:true});saveMessage.scrollIntoView({block:"nearest"});
       showMessage("adminGlobalMessage", error.message || "代購需求更新失敗，請稍後重試。", "error");
     } finally {
       clearTimeout(timer);
