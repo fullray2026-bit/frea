@@ -8,11 +8,12 @@ function init(){
  const shipping=group("運送與進口",["costJapanShipping","costWeight","costPackingWeight","costFreightRate","costCustoms","costDutyRate"],true);
  const box=group("材積計費設定（選填）",["costBoxCount","costBoxLength","costBoxWidth","costBoxHeight"],true);shipping.el.appendChild(box.el);
  const sale=group("售價與費用",["costSalePrice","costPlatform","costGroupAmount","costLocal","costMargin"]);
+ basics.grid.classList.add("cost-fields-basics");shipping.grid.classList.add("cost-fields-shipping");sale.grid.classList.add("cost-fields-sale");
  form.querySelector(".cost-title-row").after(basics.el,shipping.el,sale.el);
  form.querySelectorAll(":scope>.cost-grid").forEach(e=>e.remove());
  const metrics=form.querySelector(".cost-metrics"),summary=document.createElement("div");summary.className="cost-summary";
  const metric=(label,id)=>{const item=document.createElement("div"),span=document.createElement("span");span.textContent=label;item.appendChild(span);let value=$(id);if(!value){value=document.createElement("strong");value.id=id;}item.appendChild(value);summary.appendChild(item);};
- metric("完整成本／件","costFull");metric("售價（TWD）","costSummarySale");metric("金流費＋抽成／件","costSummaryFees");metric("毛利／件","costProfit");metric("實際毛利率","costActualMargin");
+ metric("進貨價格／件","costSummaryPurchase");metric("國際運費／件","costSummaryFreight");metric("金流費／件","costSummaryPlatform");metric("抽成／件","costSummaryCommission");metric("完整成本／件","costFull");metric("售價（TWD）","costSummarySale");metric("毛利／件","costProfit");metric("實際毛利率","costActualMargin");
  const detail=document.createElement("details");detail.className="cost-result-detail";detail.innerHTML="<summary>成本明細與計費重量</summary>";const dl=document.createElement("dl");dl.className="cost-breakdown";
  metrics.querySelectorAll("article").forEach(a=>{const value=a.querySelector("strong"),label=a.querySelector("span");if(!value||!label)return;const pair=document.createElement("div"),dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=label.textContent;dd.appendChild(value);pair.append(dt,dd);dl.appendChild(pair);});detail.appendChild(dl);detail.appendChild($("costFreightHint"));
  metrics.replaceChildren(summary,detail);form.appendChild(form.querySelector(".cost-form-actions"));
@@ -37,6 +38,6 @@ function rows(scenarios,masters,values,money,yen){
 function toggle(row,button){const detail=row.nextElementSibling;if(!detail?.hasAttribute("data-cost-detail"))return;detail.hidden=!detail.hidden;button.setAttribute("aria-expanded",String(!detail.hidden));}
 function show(){const form=$("costForm");form.hidden=false;$("costCancelEdit").hidden=false;form.scrollIntoView({behavior:"smooth",block:"start"});}
 function hide(){$("costForm").hidden=true;}
-function summary(v,sale,money){$("costSummarySale").textContent=money(sale);$("costSummaryFees").textContent=money(v.platformFee+v.groupFee);}
+function summary(v,sale,money){$("costSummarySale").textContent=money(sale);$("costSummaryPurchase").textContent=money(v.productUnit);$("costSummaryFreight").textContent=money(v.intlUnit);$("costSummaryPlatform").textContent=money(v.platformFee);$("costSummaryCommission").textContent=money(v.groupFee);}
 root.FreaCostLayout={init,filters,rows,toggle,show,hide,summary};
 })(typeof window!=="undefined"?window:globalThis);
