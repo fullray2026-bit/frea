@@ -801,7 +801,7 @@
   }
 
   function personalItemRow(item,index,price,currency) {
-    return '<div class="personal-quote-row" data-item-index="'+index+'"><div class="personal-item-content"><input data-item-name aria-label="商品名稱" required maxlength="500" placeholder="商品名稱" value="'+escapeHtml(item.name || '')+'"><input data-item-spec aria-label="顏色及規格" maxlength="500" placeholder="顏色及規格（選填）" value="'+escapeHtml(item.specification || '')+'"></div><input data-item-quantity aria-label="商品數量" type="number" required min="1" max="99999" step="1" value="'+escapeHtml(item.quantity ?? 1)+'"><div class="personal-unit-currency"><select data-quote-currency aria-label="商品報價幣別">'+['TWD','JPY'].map(c=>'<option value="'+c+'"'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select><input data-quote-unit aria-label="商品單價" type="number" min="0" step="1" placeholder="0" value="'+escapeHtml(price ?? '')+'"></div><strong data-quote-line>0</strong></div>';
+    return '<div class="personal-quote-row" data-item-index="'+index+'"><div class="personal-item-content"><input data-item-name aria-label="商品名稱" required maxlength="500" placeholder="商品名稱" value="'+escapeHtml(item.name || '')+'"><input data-item-spec aria-label="顏色及規格" maxlength="500" placeholder="顏色及規格（選填）" value="'+escapeHtml(item.specification || '')+'"></div><input data-item-quantity aria-label="商品數量" type="number" required min="1" max="99999" step="1" value="'+escapeHtml(item.quantity ?? 1)+'"><div class="personal-unit-currency"><select data-quote-currency aria-label="商品報價幣別">'+['TWD','JPY'].map(c=>'<option value="'+c+'"'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select><input data-quote-unit aria-label="商品單價" type="number" min="0" step="1" placeholder="0" value="'+escapeHtml(price ?? '')+'"></div><div class="personal-line-actions"><strong data-quote-line>0</strong><button type="button" class="danger personal-remove-item" data-remove-personal-item aria-label="刪除此商品">刪除</button></div></div>';
   }
   function personalEditedItems(card) {
     const original=personalRequests.find(r=>String(r.id)===card.dataset.personalId)?.items || [];
@@ -848,7 +848,7 @@
         '</div><div><h4>顧客資料與備註</h4><p>LINE ID：' + escapeHtml(request.line_id || "—") +
         '</p><p>' + escapeHtml(request.note || "無備註") + '</p><p>聯絡語言：' + (request.contact_language === 'ja' ? '日本語' : '繁體中文') + ' · 收件國家：' + destination + '</p><p>' + escapeHtml([address.recipient,address.recipient_phone,address.postal_code,address.region,address.city,address.address_line].filter(Boolean).join(' ')) + '</p>' + (japan ? '<p>付款：福岡銀行 ATM 日圓匯款（帳戶資訊於報價確認後提供）</p>' : '') + '</div></div>' +
         '<div class="personal-quote-sheet"><h4>報價試算表</h4><div class="personal-quote-table">' +
-        '<div class="personal-quote-row personal-quote-head"><span>商品</span><span>數量</span><span>商品單價／幣別</span><span>小計</span></div>' +
+        '<div class="personal-quote-row personal-quote-head"><span>商品</span><span>數量</span><span>商品單價／幣別</span><span>小計／操作</span></div>' +
         items.map((item,index)=>personalItemRow(item,index,unitPrices[index],quote.unit_currencies?.[index] || source)).join('') +
         '</div><button type="button" class="product-cancel personal-add-item" data-add-personal-item>＋ 新增商品</button><div class="personal-quote-costs">' +
         '<label>匯率（' + source + ' → ' + currency + '）<input data-quote-rate type="number" min="0" step="0.0001" value="' + escapeHtml(quote.exchange_rate ?? "") + '" placeholder="' + (japan ? '例如 4.5' : '例如 0.22') + '"></label>' +
@@ -931,6 +931,7 @@
     const updates = {
       status: card.querySelector("[data-personal-status]").value,
       items: personalEditedItems(card),
+      item_original_indices: [...card.querySelectorAll('[data-item-index]')].map(row=>Number.isInteger(Number(row.dataset.itemIndex))&&Number(row.dataset.itemIndex)>=0?Number(row.dataset.itemIndex):null),
       quote_amount: Number(card.dataset.quoteTotal),
       quote_details: quoteDetails,
       admin_note: card.querySelector("[data-personal-note]").value.trim(),
@@ -1352,8 +1353,25 @@
     if(event.target.closest('[data-personal-detail]'))return window.FreaPersonalView.toggle(card,false);
     if(event.target.closest('[data-personal-edit]'))return window.FreaPersonalView.toggle(card,true);
     if(event.target.closest('[data-personal-cancel]')){window.FreaPersonalView.cancel(card);recalculatePersonalQuote(card);renderBankRate();return;}
+    if(event.target.closest('[data-remove-personal-item]')) {
+      const row=event.target.closest('[data-item-index]');
+      const rows=[...card.querySelectorAll('[data-item-index]')];
+      if(rows.length<=1){window.alert('代購單至少保留一項商品；如需刪除整張訂單，請使用「刪除訂單」。');return;}
+      const index=Number(row.dataset.itemIndex),request=personalRequests.find(r=>String(r.id)===card.dataset.personalId);
+      if(index>=0){
+        const data=window.FreaInventory?.editorData(),relations=window.FreaPurchaseRelations;
+        if(!data?.bindings||!relations?.ready()){window.alert('進貨及庫存對應尚未載入，請稍後再試。');return;}
+        const affected=new Set(rows.slice(rows.indexOf(row)).map(r=>Number(r.dataset.itemIndex)).filter(n=>n>=0));
+        const binding=data.bindings.some(b=>b.source_type==='personal'&&[...affected].some(n=>b.source_key===request.id+':'+n));
+        const allocation=purchaseOrders.some(p=>relations.summary(p).lines.some(l=>l.links.some(a=>a.destination.type==='personal'&&String(a.destination.parentId)===String(request.id)&&affected.has(Number(a.destination.index)))));
+        if(binding||allocation){window.alert('此商品或後續商品已有進貨／庫存對應，刪除會改變商品順序。請先解除受影響商品的對應，再刪除並重新對應。');return;}
+      }
+      if(!window.confirm('將「'+(row.querySelector('[data-item-name]').value.trim()||'此商品')+'」從代購單移除？按「儲存變更」後才會生效。'))return;
+      const focusRow=rows[rows.indexOf(row)+1]||rows[rows.indexOf(row)-1];
+      row.remove();recalculatePersonalQuote(card);focusRow?.querySelector('[data-item-name]')?.focus();return;
+    }
     if(event.target.closest('[data-add-personal-item]')) {
-      card.querySelector('.personal-quote-table').insertAdjacentHTML('beforeend',personalItemRow({},card.querySelectorAll('[data-item-index]').length,'',card.dataset.serviceDirection==='tw_to_jp'?'TWD':'JPY'));
+      card.querySelector('.personal-quote-table').insertAdjacentHTML('beforeend',personalItemRow({},-1,'',card.dataset.serviceDirection==='tw_to_jp'?'TWD':'JPY'));
       card.querySelector('[data-item-index]:last-child [data-item-name]').focus();
       recalculatePersonalQuote(card);return;
     }

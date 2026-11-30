@@ -53,3 +53,9 @@
 #personalCards .personal-order-controls label:nth-child(3){grid-column:auto}
 
 #personalCards .personal-order-controls :is(select,textarea){border:1px solid var(--admin-line,#ded2c4);background:#fffdf9;color:var(--admin-ink,#49392d)}
+
+/* Per-item removal stays beside the subtotal. */
+#personalCards .personal-quote-row{grid-template-columns:minmax(360px,2.8fr) 65px minmax(160px,1fr) 155px}
+#personalCards .personal-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+#personalCards .personal-line-actions strong{white-space:nowrap}
+#personalCards .personal-remove-item{font:inherit;font-size:13px;min-height:32px;padding:5px 9px;border:1px solid #ddc4bc;border-radius:5px;color:#a33f35;background:#fffdf9;white-space:nowrap}
