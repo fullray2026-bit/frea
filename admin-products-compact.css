@@ -1,0 +1,32 @@
+/* Compact product management; styling stays within this admin panel. */
+[data-admin-panel="products"] .product-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+[data-admin-panel="products"] .product-toolbar input,[data-admin-panel="products"] .product-toolbar select{width:auto;max-width:100%;min-width:0;min-height:34px;padding:6px 9px;font-size:13px}
+[data-admin-panel="products"] #productSearch{flex:1 1 300px}
+[data-admin-panel="products"] #productCategoryFilter{flex:0 1 140px}
+[data-admin-panel="products"] #productStatusFilter{flex:0 1 115px}
+[data-admin-panel="products"] #productCandidate{flex:0 1 200px}
+[data-admin-panel="products"] #productListSort{flex:0 1 170px}
+[data-admin-panel="products"] #productCount{font-size:12px;white-space:nowrap;color:var(--admin-muted);margin-left:auto}
+[data-admin-panel="products"] button{font:inherit;font-size:13px;padding:5px 9px;min-height:32px;white-space:nowrap}
+[data-admin-panel="products"] .product-list{gap:6px}
+[data-admin-panel="products"] .product-item{grid-template-columns:54px minmax(220px,1.5fr) minmax(160px,1fr) 95px 75px 60px auto;gap:10px;padding:8px 10px;border-radius:7px}
+[data-admin-panel="products"] .product-item>img{width:54px;height:54px;border-radius:5px}
+[data-admin-panel="products"] .product-item h3{font-size:14px;line-height:1.4;margin:0 0 2px}
+[data-admin-panel="products"] .product-item small{font-size:11px;margin:1px 0}
+[data-admin-panel="products"] .product-item .product-meta p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11px;margin:0}
+[data-admin-panel="products"] .product-price,[data-admin-panel="products"] .product-stock{font-size:14px;white-space:nowrap}
+[data-admin-panel="products"] .product-status{padding:2px 6px;font-size:10px;margin-top:2px}
+[data-admin-panel="products"] .product-actions{gap:5px;flex-direction:row}
+[data-admin-panel="products"] .product-form{padding:12px;margin-bottom:10px}
+[data-admin-panel="products"] .product-form-head{margin-bottom:10px}
+[data-admin-panel="products"] .product-form-head h2{font-size:18px}
+[data-admin-panel="products"] .product-form-grid{gap:8px 10px}
+[data-admin-panel="products"] .product-form-grid label{gap:4px;min-width:0}
+[data-admin-panel="products"] .product-form-grid input,[data-admin-panel="products"] .product-form-grid select,[data-admin-panel="products"] .product-form-grid textarea{box-sizing:border-box;padding:6px 8px;font:inherit;font-size:13px}
+[data-admin-panel="products"] .product-variant-row{grid-template-columns:minmax(130px,1fr) minmax(120px,1fr) 75px minmax(240px,1.5fr) auto;align-items:center;gap:7px}
+[data-admin-panel="products"] .product-variant-row>input{height:34px;min-width:0}
+[data-admin-panel="products"] .variant-photo{display:grid;grid-template-columns:48px minmax(0,1fr);gap:3px 8px;align-items:center;min-width:0}
+[data-admin-panel="products"] .variant-photo img{grid-column:1;grid-row:1/3;width:48px;height:48px;object-fit:contain}
+[data-admin-panel="products"] .variant-photo input[type="file"],[data-admin-panel="products"] .variant-photo small{grid-column:2;width:100%;min-width:0;font-size:11px}
+@media(max-width:1250px){[data-admin-panel="products"] .product-item{grid-template-columns:50px minmax(180px,1fr) 90px 70px auto}[data-admin-panel="products"] .product-item .product-meta,[data-admin-panel="products"] .product-item .product-sort{display:none}}
+@media(max-width:700px){[data-admin-panel="products"] .product-item{grid-template-columns:44px minmax(0,1fr) auto}[data-admin-panel="products"] .product-item>img{width:44px;height:44px}[data-admin-panel="products"] .product-item .product-price{grid-column:3;grid-row:1}[data-admin-panel="products"] .product-item .product-stock{grid-column:2}[data-admin-panel="products"] .product-item .product-actions{grid-column:2/4;grid-row:auto;justify-content:flex-start}[data-admin-panel="products"] .product-variant-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 70px}[data-admin-panel="products"] .variant-photo{grid-column:1/3}[data-admin-panel="products"] .product-variant-remove{grid-column:3}}
