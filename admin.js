@@ -959,8 +959,10 @@
       if (!data) throw new Error("未收到儲存結果，請重新整理確認。");
       const request = personalRequests.find(item => String(item.id) === String(id));
       if (request) Object.assign(request, data);
-      showMessage("adminGlobalMessage", "代購需求 " + (request?.request_number || id) + " 已更新。", "success");
-      renderPersonalRequests();
+      // Reload purchase snapshots, bindings and allocations synchronized by the save transaction.
+      const refreshed = await loadData({deferStatus:true});
+      showMessage("adminGlobalMessage", "代購需求 " + (request?.request_number || id) + (refreshed ? " 已更新，進貨對應資料已重新載入。" : " 已儲存；相關進貨資料讀取失敗，請按重新整理。"), refreshed ? "success" : "error");
+      if (!refreshed) renderPersonalRequests();
     } catch (error) {
       button.textContent = "儲存失敗，重試";
       saveMessage.textContent=error.message||"儲存失敗，輸入內容已保留。";saveMessage.focus({preventScroll:true});saveMessage.scrollIntoView({block:"nearest"});
