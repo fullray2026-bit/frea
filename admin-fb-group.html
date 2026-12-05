@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>社團喊單管理｜fréa</title>
+  <link rel="stylesheet" href="admin.css">
+  <style>
+    body { padding: 20px; background: var(--admin-bg); }
+    .fb-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .fb-tab { border: 1px solid var(--admin-line); background: #fff; color: var(--admin-ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+    .fb-tab.is-active { background: var(--admin-dark); color: #fff; border-color: var(--admin-dark); }
+    .fb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .fb-badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; background: #e8f1e6; color: #3c6e3d; }
+    .fb-badge.warn { background: #fbeae8; color: #a33f35; }
+    .fb-comments { max-height: 260px; overflow: auto; background: #faf7f2; border: 1px solid var(--admin-line); border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 12px; }
+    .fb-comment-row { padding: 6px 0; border-bottom: 1px solid #ece3d8; }
+    .fb-comment-row:last-child { border-bottom: 0; }
+  </style>
+</head>
+<body class="admin-page">
+  <div id="fbAuthMsg" class="admin-message">正在驗證管理員權限…</div>
+  <div id="fbApp" hidden>
+    <div class="fb-tabs">
+      <button class="fb-tab is-active" type="button" data-tab="campaigns">1. 開團活動管理</button>
+      <button class="fb-tab" type="button" data-tab="snapshots">2. 留言同步紀錄</button>
+      <button class="fb-tab" type="button" data-tab="settings">3. 商業參數設定</button>
+      <button class="fb-tab" type="button" id="fbReload" style="margin-left:auto">重新整理</button>
+    </div>
+    <p id="fbMsg" class="admin-message" role="status"></p>
+
+    <!-- 分頁 1：開團活動 -->
+    <section data-panel="campaigns">
+      <form id="campaignForm" class="admin-card" style="margin-bottom:16px">
+        <h2>新增社團開團活動</h2>
+        <div class="fb-grid">
+          <label>活動編號 *<input id="cCode" required placeholder="例如 FRG-202612-01"></label>
+          <label>商品／活動名稱 *<input id="cTitle" required placeholder="例如 茅乃舍高湯包 30入"></label>
+          <label>團購售價（TWD）*<input id="cPrice" type="number" min="0" required placeholder="880"></label>
+          <label>FB 貼文 ID *<input id="cPostId" required placeholder="貼文網址最後一串數字"></label>
+          <label>FB 貼文網址<input id="cPostUrl" type="url" placeholder="https://www.facebook.com/groups/..."></label>
+          <label>狀態<select id="cStatus"><option value="open">開放中</option><option value="draft">草稿</option><option value="closed">已截單</option></select></label>
+        </div>
+        <button class="admin-primary" type="submit" style="margin-top:12px">建立開團活動</button>
+      </form>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>活動編號</th><th>名稱</th><th>售價</th><th>貼文 ID</th><th>狀態</th><th>最後同步時間</th></tr></thead>
+          <tbody id="campaignRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 分頁 2：同步紀錄 -->
+    <section data-panel="snapshots" hidden>
+      <div id="snapshotList" class="admin-orders"></div>
+    </section>
+
+    <!-- 分頁 3：商業參數 -->
+    <section data-panel="settings" hidden>
+      <form id="settingsForm" class="admin-card">
+        <h2>私密社團全域規則</h2>
+        <div class="fb-grid">
+          <label>正式社團 ID<input id="sGroupId" required></label>
+          <label>每月結單日（1–28）<input id="sCutoff" type="number" min="1" max="28" required></label>
+          <label>免運門檻（TWD）<input id="sFree" type="number" min="0" required></label>
+          <label>7-11 運費（TWD）<input id="sFee" type="number" min="0" required></label>
+        </div>
+        <button class="admin-primary" type="submit" style="margin-top:12px">儲存設定</button>
+      </form>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script>
+  <script src="supabase-config.js"></script>
+  <script>
+    (async function () {
+      const client = window.supabase.createClient(window.freaSupabaseConfig.url, window.freaSupabaseConfig.publishableKey);
+      const byId = id => document.getElementById(id);
+      const esc = s => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+      const msg = (t, cls="") => { byId("fbMsg").textContent = t; byId("fbMsg").className = "admin-message " + cls; };
+
+      const { data: auth } = await client.auth.getUser();
+      if (!auth?.user || auth.user.app_metadata?.role !== "admin") {
+        byId("fbAuthMsg").textContent = "請先登入 fréa 管理後台。";
+        return;
+      }
+      byId("fbAuthMsg").hidden = true;
+      byId("fbApp").hidden = false;
+
+      document.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("is-active", b === btn));
+          document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== btn.dataset.tab);
+        });
+      });
+
+      async function loadAll() {
+        msg("讀取資料中…");
+        const [cRes, sRes, setRes] = await Promise.all([
+          client.from("fb_group_campaigns").select("*").order("created_at", { ascending: false }),
+          client.from("fb_group_comment_snapshots").select("*, fb_group_campaigns(campaign_code, title)").order("created_at", { ascending: false }).limit(20),
+          client.from("fb_group_settings").select("*").eq("id", true).single()
+        ]);
+        if (cRes.error || sRes.error) return msg("讀取失敗：" + (cRes.error?.message || sRes.error?.message), "error");
+
+        byId("campaignRows").innerHTML = (cRes.data || []).length
+          ? cRes.data.map(c => `<tr><td><strong>${esc(c.campaign_code)}</strong></td><td>${esc(c.title)}</td><td>NT$${Number(c.unit_price_twd).toLocaleString()}</td><td>${esc(c.fb_post_id)}</td><td><span class="fb-badge">${esc(c.status)}</span></td><td>${c.last_synced_at ? new Date(c.last_synced_at).toLocaleString("zh-TW") : "尚未同步"}</td></tr>`).join("")
+          : '<tr><td colspan="6"><div class="admin-empty">尚未建立開團活動</div></td></tr>';
+
+        byId("snapshotList").innerHTML = (sRes.data || []).length
+          ? sRes.data.map(s => {
+              const comments = s.raw_payload?.comments || [];
+              return `<article class="admin-order">
+                <div class="admin-order-head">
+                  <div><h3>${esc(s.fb_group_campaigns?.campaign_code || "")}｜${esc(s.fb_group_campaigns?.title || "未知活動")}</h3>
+                  <p class="admin-order-meta">同步時間：${new Date(s.created_at).toLocaleString("zh-TW")} · 共 ${s.total_comments_seen} 筆留言</p></div>
+                  <span class="fb-badge ${s.is_complete ? "" : "warn"}">${s.is_complete ? "資料完整" : "未完全展開（需確認）"}</span>
+                </div>
+                <div class="fb-comments">${comments.length ? comments.map(cm => `<div class="fb-comment-row"><strong>${esc(cm.fb_display_name)}</strong> <small>(${esc(cm.fb_profile_key)})</small>：${esc(cm.raw_text)}</div>`).join("") : "無留言內容"}</div>
+              </article>`;
+            }).join("")
+          : '<div class="admin-empty">尚無同步紀錄，請使用 Chrome 擴充套件在社團貼文點擊一鍵同步。</div>';
+
+        if (setRes.data) {
+          byId("sGroupId").value = setRes.data.fb_group_id;
+          byId("sCutoff").value = setRes.data.cutoff_day;
+          byId("sFree").value = setRes.data.free_shipping_threshold_twd;
+          byId("sFee").value = setRes.data.shipping_fee_twd;
+        }
+        msg("資料已更新：" + new Date().toLocaleTimeString("zh-TW"), "success");
+      }
+
+      byId("campaignForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const { error } = await client.from("fb_group_campaigns").insert({
+          campaign_code: byId("cCode").value.trim(),
+          title: byId("cTitle").value.trim(),
+          unit_price_twd: Number(byId("cPrice").value),
+          fb_post_id: byId("cPostId").value.trim(),
+          fb_post_url: byId("cPostUrl").value.trim() || null,
+          status: byId("cStatus").value
+        });
+        if (error) return msg("建立失敗：" + error.message, "error");
+        e.target.reset();
+        await loadAll();
+      });
+
+      byId("settingsForm").addEventListener("submit", async e => {
+        e.preventDefault();
+        const { error } = await client.from("fb_group_settings").update({
+          fb_group_id: byId("sGroupId").value.trim(),
+          cutoff_day: Number(byId("sCutoff").value),
+          free_shipping_threshold_twd: Number(byId("sFree").value),
+          shipping_fee_twd: Number(byId("sFee").value),
+          updated_at: new Date().toISOString()
+        }).eq("id", true);
+        if (error) return msg("儲存失敗：" + error.message, "error");
+        msg("商業參數已儲存。", "success");
+      });
+
+      byId("fbReload").addEventListener("click", loadAll);
+      window.FreaAdminFrame = { refresh: loadAll };
+      loadAll();
+    })();
+  </script>
+</body>
+</html>
