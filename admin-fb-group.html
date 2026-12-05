@@ -16,6 +16,7 @@
     .fb-comments { max-height: 260px; overflow: auto; background: #faf7f2; border: 1px solid var(--admin-line); border-radius: 8px; padding: 10px; margin-top: 8px; font-size: 12px; }
     .fb-comment-row { padding: 6px 0; border-bottom: 1px solid #ece3d8; }
     .fb-comment-row:last-child { border-bottom: 0; }
+    .fb-import-textarea { width: 100%; min-height: 84px; margin-top: 8px; font-family: monospace; font-size: 12px; padding: 8px; border: 1px solid var(--admin-line); border-radius: 8px; box-sizing: border-box; }
   </style>
 </head>
 <body class="admin-page">
@@ -51,8 +52,20 @@
       </div>
     </section>
 
-    <!-- 分頁 2：同步紀錄 -->
+    <!-- 分頁 2：同步紀錄與貼上匯入 -->
     <section data-panel="snapshots" hidden>
+      <form id="importForm" class="admin-card" style="margin-bottom:16px">
+        <h2>貼上擴充套件抓單資料</h2>
+        <div class="fb-grid">
+          <label>選擇對應開團活動 *
+            <select id="importCampaignSelect" required></select>
+          </label>
+        </div>
+        <label style="display:block;margin-top:10px">貼上複製的留言 JSON 資料 *
+          <textarea id="importJsonInput" class="fb-import-textarea" required placeholder='在 Facebook 社團貼文點擊擴充套件「一鍵展開並複製留言資料」後，在此按 Ctrl+V 貼上…'></textarea>
+        </label>
+        <button class="admin-primary" type="submit" style="margin-top:10px">匯入留言紀錄</button>
+      </form>
       <div id="snapshotList" class="admin-orders"></div>
     </section>
 
@@ -85,8 +98,14 @@
         byId("fbAuthMsg").textContent = "請先登入 fréa 管理後台。";
         return;
       }
+      const currentAdminId = auth.user.id;
       byId("fbAuthMsg").hidden = true;
       byId("fbApp").hidden = false;
+
+      async function sha256(str) {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+      }
 
       document.querySelectorAll("[data-tab]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -104,9 +123,15 @@
         ]);
         if (cRes.error || sRes.error) return msg("讀取失敗：" + (cRes.error?.message || sRes.error?.message), "error");
 
-        byId("campaignRows").innerHTML = (cRes.data || []).length
-          ? cRes.data.map(c => `<tr><td><strong>${esc(c.campaign_code)}</strong></td><td>${esc(c.title)}</td><td>NT$${Number(c.unit_price_twd).toLocaleString()}</td><td>${esc(c.fb_post_id)}</td><td><span class="fb-badge">${esc(c.status)}</span></td><td>${c.last_synced_at ? new Date(c.last_synced_at).toLocaleString("zh-TW") : "尚未同步"}</td></tr>`).join("")
+        const campaigns = cRes.data || [];
+        byId("campaignRows").innerHTML = campaigns.length
+          ? campaigns.map(c => `<tr><td><strong>${esc(c.campaign_code)}</strong></td><td>${esc(c.title)}</td><td>NT$${Number(c.unit_price_twd).toLocaleString()}</td><td>${esc(c.fb_post_id)}</td><td><span class="fb-badge">${esc(c.status)}</span></td><td>${c.last_synced_at ? new Date(c.last_synced_at).toLocaleString("zh-TW") : "尚未同步"}</td></tr>`).join("")
           : '<tr><td colspan="6"><div class="admin-empty">尚未建立開團活動</div></td></tr>';
+
+        const activeCampaigns = campaigns.filter(c => c.status === "open" || c.status === "draft");
+        byId("importCampaignSelect").innerHTML = activeCampaigns.length
+          ? activeCampaigns.map(c => `<option value="${c.id}">${esc(c.campaign_code)}｜${esc(c.title)}</option>`).join("")
+          : '<option value="">請先在「1. 開團活動管理」建立活動</option>';
 
         byId("snapshotList").innerHTML = (sRes.data || []).length
           ? sRes.data.map(s => {
@@ -120,7 +145,7 @@
                 <div class="fb-comments">${comments.length ? comments.map(cm => `<div class="fb-comment-row"><strong>${esc(cm.fb_display_name)}</strong> <small>(${esc(cm.fb_profile_key)})</small>：${esc(cm.raw_text)}</div>`).join("") : "無留言內容"}</div>
               </article>`;
             }).join("")
-          : '<div class="admin-empty">尚無同步紀錄，請使用 Chrome 擴充套件在社團貼文點擊一鍵同步。</div>';
+          : '<div class="admin-empty">尚無同步紀錄，請在上方貼上擴充套件複製的留言 JSON 匯入。</div>';
 
         if (setRes.data) {
           byId("sGroupId").value = setRes.data.fb_group_id;
@@ -146,23 +171,7 @@
         await loadAll();
       });
 
-      byId("settingsForm").addEventListener("submit", async e => {
+      byId("importForm").addEventListener("submit", async e => {
         e.preventDefault();
-        const { error } = await client.from("fb_group_settings").update({
-          fb_group_id: byId("sGroupId").value.trim(),
-          cutoff_day: Number(byId("sCutoff").value),
-          free_shipping_threshold_twd: Number(byId("sFree").value),
-          shipping_fee_twd: Number(byId("sFee").value),
-          updated_at: new Date().toISOString()
-        }).eq("id", true);
-        if (error) return msg("儲存失敗：" + error.message, "error");
-        msg("商業參數已儲存。", "success");
-      });
-
-      byId("fbReload").addEventListener("click", loadAll);
-      window.FreaAdminFrame = { refresh: loadAll };
-      loadAll();
-    })();
-  </script>
-</body>
-</html>
+        const campaignId = byId("importCampaignSelect").value;
+        if (!campaignId) return msg("請先在「1. 開團活動管理」建立並
