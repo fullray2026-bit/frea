@@ -85,7 +85,7 @@
         <button id="agentResume" type="button" class="fb-tab" disabled>恢復／更新工作</button>
         <button id="agentStop" type="button" class="fb-tab" disabled>停止工作</button>
         <p id="agentMessage" role="status">正在檢查代理連線…</p>
-        <p class="admin-order-meta">請保持頁面開啟以更新結果；若關閉頁面，重新進入後會恢復工作並讀回結果。獨立代理首次可能需要登入，API 執行會產生費用。</p>
+        <p class="admin-order-meta">請保持頁面開啟以更新結果；若關閉頁面，重新進入後會恢復工作並讀回結果。Browserbase 驗證時可人工接手，執行會使用服務額度；本功能僅保存待核對快照。</p>
         <div id="agentActions"></div>
       </section>
       <form id="importForm" class="admin-card" style="margin-bottom:16px">
@@ -253,40 +253,28 @@
   agentControls();
  }
  function showAgentActions(actions){
-  const area=byId("agentActions");area.replaceChildren();
-  for(const a of actions||[]){
-   const panel=el("div",undefined,"fb-agent-action");
-   if(a.type==="browser_origin_access"){
-    panel.append(el("p","代理要求瀏覽網站："+String(a.origin)),el("p",String(a.reason||"")));
-    for(const [decision,label] of [["approve","允許此 Facebook 網站"],["deny","拒絕"]]){
-     const button=el("button",label,"fb-tab");button.type="button";
-     button.addEventListener("click",()=>agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,decision}));panel.append(button);
-    }
-   }else if(a.type==="browser_authentication"){
-    panel.append(el("h4","需要你完成 Facebook 登入"),el("p","登入目的地："+String(a.credential_origin)),el("p","登入資料只經專用登入通道轉交，不會存入收單資料或聊天。請確認目的地後輸入；不用複製任何留言。"));
-    const form=el("form"),select=el("select"),fields=el("div");form.autocomplete="off";
-    if((a.options||[]).length){for(const o of a.options){const option=el("option",String(o.label));option.value=o.id;select.append(option)}const label=el("label","登入方式");label.append(select);form.append(label)}
-    const inputs=[];
-    function drawFields(){
-     fields.replaceChildren();inputs.length=0;
-     const option=(a.options||[]).find(o=>o.id===select.value);
-     for(const f of (a.fields||[]).filter(f=>!option||option.field_ids.includes(f.id))){
-      const label=el("label",String(f.label||"登入欄位")),input=el("input");input.type="password";input.autocomplete="off";input.required=f.required;input.maxLength=3000;label.append(input);fields.append(label);inputs.push({field:f,input});
-     }
-    }
-    select.addEventListener("change",drawFields);drawFields();form.append(fields);
-    const submit=el("button","送出此登入步驟","fb-tab");submit.type="submit";form.append(submit);
-    form.addEventListener("submit",event=>{
-     event.preventDefault();
-     const values=inputs.map(({field,input})=>({field_id:field.id,value:input.value})).filter(f=>f.value);
-     const selected=select.value;for(const {input} of inputs)input.value="";
-     agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,fields:values,...(selected?{selected_option:selected}:{})});
-    });
-    const cancel=el("button","取消登入","fb-tab");cancel.type="button";cancel.addEventListener("click",()=>agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,cancel:true}));form.append(cancel);panel.append(form);
-   }else panel.append(el("p","代理要求了未支援的操作，請停止此工作。"));
-   area.append(panel);
-  }
+ const area=byId("agentActions");area.replaceChildren();
+ for(const a of actions||[]){
+  if(a.type!=="browserbase_handoff")continue;
+  const panel=el("div",undefined,"fb-agent-action"),link=el("a","開啟驗證畫面","fb-tab");
+  try{const u=new URL(a.url);if(u.protocol!=="https:"||!["www.browserbase.com","browserbase.com","live.browserbase.com","live-alpha.browserbase.com"].includes(u.hostname))throw Error();link.href=u.href;}catch{panel.append(el("p","驗證畫面網址不正確，已停止。"));area.append(panel);continue;}
+  link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
+  panel.append(el("p","請在遠端瀏覽器親自完成 Facebook 驗證；帳密不經本後台。完成後回來按下方按鈕。"),link);
+  const resume=el("button","我已完成驗證，繼續收單","fb-tab");resume.type="button";resume.addEventListener("click",()=>agentSubmit({action:"resume",job_id:agentJob.id}));panel.append(resume);area.append(panel);
  }
+}
+ function showBrowserbaseConnect(){
+ const area=byId("agentActions");area.replaceChildren();
+ const form=el("form"),label=el("label","Browserbase 服務金鑰"),input=el("input");input.type="password";input.autocomplete="off";input.required=true;input.maxLength=300;label.append(input);
+ const button=el("button","安全連接 Browserbase","fb-tab");button.type="submit";
+ form.append(el("p","在 Browserbase 首頁複製 API Key，貼到此處一次即可。由後台加密保存，不要貼到聊天。此步驟不用登入 Facebook。"),label,button);
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();let api_key=input.value.trim();input.value="";button.disabled=true;
+  try{const r=await agentCall({action:"connect",api_key});agentReady=r.ready===true;byId("agentMessage").textContent=r.message;if(agentReady)area.replaceChildren();}
+  catch(e){byId("agentMessage").textContent=e.message;}
+  finally{api_key="";button.disabled=false;agentControls();}
+ });area.append(form);
+}
  async function agentPoll(){
   if(!agentJob||agentBusy)return;
   agentBusy=true;agentControls();
@@ -319,7 +307,7 @@
   byId("agentResume").addEventListener("click",()=>{clearTimeout(agentTimer);agentPoll();});
   byId("agentStop").addEventListener("click",()=>agentSubmit({action:"cancel",job_id:agentJob.id}));
   try{
-   const status=await agentCall({action:"status"});agentReady=status.ready===true;byId("agentMessage").textContent=status.message;
+   const status=await agentCall({action:"status"});agentReady=status.ready===true;byId("agentMessage").textContent=status.message;if(!agentReady)showBrowserbaseConnect();
    const latest=await agentCall({action:"latest"});if(latest.job){showAgentJob(latest);if(agentActive(agentJob))agentTimer=setTimeout(agentPoll,1000);}
   }catch(e){byId("agentMessage").textContent=e.message;}
   agentControls();
