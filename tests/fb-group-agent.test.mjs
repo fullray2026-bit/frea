@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {sourceURL,expectedSource,normalizeCapture,canonical,sessionRequest} from '../supabase/functions/fb-group-agent/core.mjs';
+const expected={fb_group_id:'3214594865414302',fb_post_id:'3214596165414172',fb_post_url:'https://www.facebook.com/groups/3214594865414302/posts/3214596165414172/',campaign_code:'FRG-TEST-002',source_campaign_code:'FRG-TEST-001'};
+const comment=(id,text)=>({fb_display_name:'Test',fb_profile_key:'100001004843935',raw_text:text,comment_id:id,comment_url:expected.fb_post_url+'?comment_id='+id,comment_time:'10小時',edited:false});
+const capture={status:'completed',reason:'',fb_group_id:expected.fb_group_id,fb_post_id:expected.fb_post_id,observed_url:expected.fb_post_url,group_name:'fréa Lab',post_text:'test FRG-TEST-001',displayed_comment_count:2,comments:[comment('3214596435414145','粉色+2'),comment('3214605248746597','粉色+2')]};
+const before=JSON.stringify(capture),p=normalizeCapture(capture,expected);
+assert.equal(p.comments.length,2);assert.equal(p.source_claimed_complete,false);assert.equal(p.anomalies.filter(a=>a.type==='same_author_same_text_distinct_ids').length,1);assert.equal(JSON.stringify(capture),before);
+assert.throws(()=>normalizeCapture({...capture,fb_post_id:'9999999'},expected),/來源/);
+assert.throws(()=>normalizeCapture({...capture,displayed_comment_count:3},expected),/總數/);
+assert.throws(()=>normalizeCapture({...capture,comments:[capture.comments[0],capture.comments[0]]},expected),/ID/);
+assert.throws(()=>normalizeCapture({...capture,post_text:'wrong activity'},expected),/編號/);
+assert.throws(()=>normalizeCapture({...capture,status:'blocked',reason:'登入限制'},expected),/登入限制/);
+const cross=structuredClone(capture);cross.comments[0].comment_url=cross.comments[0].comment_url.replace('3214596165414172','9999999');assert.throws(()=>normalizeCapture(cross,expected),/連結/);
+assert.throws(()=>sourceURL('https://evil.test/groups/3214594865414302/posts/3214596165414172/'));
+assert.throws(()=>expectedSource({...expected,fb_post_url:'https://www.facebook.com/photo/?fbid=123'},{}));
+assert.equal(sessionRequest(expected,'model').agent.tools.length,1);
+assert(!JSON.stringify(sessionRequest(expected,'model')).includes('SERVICE_ROLE'));
+assert.equal(canonical(p),canonical({...p,comments:[...p.comments].reverse()}));
+console.log('Passed: real-source validation, activity code, comment links, count mismatch, distinct IDs, anomaly preservation, immutable capture, browser-only tool scope, stable deduplication hash.');
+
