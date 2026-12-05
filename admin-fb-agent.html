@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>收單代理連線檢查｜fréa</title><link rel="stylesheet" href="admin.css"><body class="admin-page" style="padding:20px"><main class="admin-card"><h1>收單代理連線檢查</h1><p>僅檢查代理服務的連線與管理員身分，不讀取 Facebook 留言、不保存快照、不建立訂單或發送通知。</p><button id="check" class="admin-primary" type="button">檢查代理連線</button><p id="status" role="status">尚未檢查</p><a href="admin-fb-group.html">返回社團喊單管理</a></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script>
+const button=document.getElementById("check"),status=document.getElementById("status");
+button.addEventListener("click",async()=>{button.disabled=true;status.textContent="檢查中…";try{
+ const config=window.freaSupabaseConfig;if(config.url.replace(/\/$/,"")!=="https://ixxatlyckbtihlnmlqnw.supabase.co")throw Error("專案來源不符");
+ const client=window.supabase.createClient(config.url,config.publishableKey),auth=await client.auth.getUser();
+ if(auth.error||auth.data?.user?.app_metadata?.role!=="admin")throw Error("請先登入 fréa 管理後台。");
+ const result=await client.functions.invoke("fb-group-agent",{body:{action:"status"}});
+ if(result.error)throw Error("代理連線檢查失敗："+result.error.message);
+ status.textContent=result.data.message+" ["+result.data.code+"]";
+}catch(e){status.textContent=e.message||"連線檢查失敗";}finally{button.disabled=false;}});
+</script></body></html>
