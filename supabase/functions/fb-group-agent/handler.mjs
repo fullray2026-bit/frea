@@ -63,7 +63,7 @@ export function createHandler({env,clientFactory,fetcher}){
      check(await db.from("fb_group_browserbase_accounts").update({context_id:context.id}).eq("user_id",user));account.context_id=context.id;
     }
     const run=await api("agents/runs","POST",{
-     task:"Collection job "+job.id+". "+buildTask(expected).replace("Use the browser authentication request mechanism if sign-in is needed; never ask for credentials in ordinary messages. Stop for CAPTCHA/security barriers.","If login, MFA, CAPTCHA or a security check is present, PAUSE immediately for the human to use Live View. Never solve a CAPTCHA or enter login credentials yourself. After resuming re-observe the SAME browser and verify access. If access remains restricted, return blocked; do not retry login."),
+     task:"Collection job "+job.id+". "+buildTask(expected).replace("Use the browser authentication request mechanism if sign-in is needed; never ask for credentials in ordinary messages. Stop for CAPTCHA/security barriers.","If login, MFA, CAPTCHA or a security check is present, PAUSE immediately for the human to use Live View. Never solve a CAPTCHA or enter login credentials yourself. After resuming re-observe the SAME browser and verify access. A human reply is not proof of login. If the login or security form remains, PAUSE again in the same browser and state what is still pending; do not submit credentials or retry login yourself. Return blocked only for explicit access denial after authenticated access or a terminal error."),
      pauseWhen:"Pause immediately for human takeover when Facebook requires login, MFA, CAPTCHA, or any security verification. Do not solve or bypass these challenges.",
      resultSchema:captureSchema,
      browserSettings:{recordSession:false,logSession:false,context:{id:account.context_id,persist:true}},
@@ -95,7 +95,8 @@ export function createHandler({env,clientFactory,fetcher}){
    await patch({status:"cancelled",message:"已停止；不保存未完成快照。"});return out({job:publicJob(job)});
   }
   if(body.action==="resume"&&run.status==="PAUSED"){
-   await api(path+"/resume","POST",{task:"The human reports completing the login/security step in this SAME browser via Live View. Re-observe the page, verify access and continue the original read-only collection task and source validation. Never submit credentials or solve challenges. If still restricted, return blocked and explain; do not ask the human to log in repeatedly."});
+   if(body.login_confirmed!==true)return out({error:"請先在遠端畫面完成驗證，確認已看到指定貼文，再勾選確認。工作仍會暫停，不會自動登入。"},409);
+   await api(path+"/resume","POST",{task:"The human requests a login readiness CHECK in this SAME browser via Live View. Do NOT assume authentication succeeded. First re-observe the current browser. If a login, MFA or security form is still visible, PAUSE again with the exact pending step, keep this browser open, and do not collect or terminate as a completed login. Only continue the original read-only collection when authenticated access to the exact target post is visibly verified. Never submit credentials, solve challenges or retry login yourself. If the authenticated account is denied access to the group, return blocked with that specific reason."});
    await patch({status:"running",message:"已要求同一代理恢復；正在重新確認 Facebook 存取及留言。"});return out({job:publicJob(job)});
   }
   if(run.status==="PAUSED"){
