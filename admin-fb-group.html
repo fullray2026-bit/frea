@@ -76,7 +76,7 @@
 
     <!-- 分頁 2：同步紀錄與貼上匯入 -->
     <section data-panel="snapshots" hidden>
-      <section id="fbAgentPanel" class="admin-card" style="margin-bottom:16px">
+      <section id="fbAgentPanel" class="admin-card" style="margin-bottom:16px" hidden>
         <h2>AI 社團收單</h2>
         <p>選擇活動後按「開始收單」，代理會讀取指定貼文、核對來源並保存待核對快照。遇到登入或存取限制會顯示原因；不建立正式訂單、不發送通知。</p>
         <label>指定活動<select id="agentCampaign"></select></label>
@@ -96,9 +96,10 @@
           </label>
         </div>
         <label style="display:block;margin-top:10px">貼上複製的留言 JSON 資料 *
-          <textarea id="importJsonInput" class="fb-import-textarea" required placeholder='在 Facebook 社團貼文點擊擴充套件「一鍵展開並複製留言資料」後，在此按 Ctrl+V 貼上…'></textarea>
+          <textarea id="importJsonInput" class="fb-import-textarea" required placeholder='在 Facebook 手動選取留言，使用 V1.0.2 複製 JSON 後，在此按 Ctrl+V 貼上…'></textarea>
         </label>
-        <button class="admin-primary" type="submit" style="margin-top:10px">匯入留言紀錄</button>
+        <button class="admin-primary" type="submit" style="margin-top:10px">解析及預覽／確認後匯入</button>
+        <div id="manualPreview" aria-live="polite"></div>
       </form>
       <div id="snapshotList" class="admin-orders"></div>
     </section>
@@ -316,6 +317,21 @@
   }catch(e){byId("agentMessage").textContent=e.message;}
   agentControls();
  }
+ function manualSummary(p){
+  const section=el("section",undefined,"fb-collection-summary"),summary=core.draftTotals(p.comments||[]);
+  section.append(el("h4","原始選取留言解析預覽（未驗證）"),el("p","以下為文字中可辨識的規格與數量候選，不是已確認商品規格、會員身分或正式訂單。疑似重複全部保留；沒有真實留言 ID，不能自動判定修改或取消。","admin-order-meta"));
+  const totals=Object.entries(summary.totals);
+  section.append(el("p",p.comments.length+" 筆解析留言 · 原始候選數量 "+totals.reduce((n,[,q])=>n+q,0)+" 件","fb-review-summary"));
+  for(const [variant,q] of totals)section.append(el("p",variant+"："+q+" 件"));
+  for(const [i,r] of summary.rows.entries()){
+   const row=el("div",undefined,"fb-comment-row");
+   row.append(el("p",(i+1)+". "+r.comment.fb_display_name+" · "+r.comment.comment_time),el("p",r.comment.raw_text,"fb-review-raw"));
+   const notes=[r.reason,r.duplicate?"疑似重複（保留）":"",r.comment.edited?"已編輯（待核對）":"",r.comment.fb_profile_key?"帳號候選："+r.comment.fb_profile_key:"未對應帳號"].filter(Boolean);row.append(el("p",notes.join("；"),"fb-review-note"));section.append(row);
+  }
+  for(const warning of p.parse_warnings||[])section.append(el("p",warning,"fb-review-note"));
+  const raw=el("details");raw.append(el("summary","查看原始選取文字"),el("pre",p.raw_selection_text,"fb-review-raw"));section.append(raw);
+  return section;
+ }
  function renderSnapshotComments(s){
   const p=s.raw_payload||{},comments=Array.isArray(p.comments)?p.comments.filter(c=>c&&typeof c==="object"):[],notes=Array.isArray(p.anomalies)?p.anomalies.filter(a=>a&&typeof a==="object"):[];
   const related=c=>notes.filter(a=>Array.isArray(a.comment_ids)&&c.comment_id&&a.comment_ids.includes(c.comment_id));
@@ -354,7 +370,8 @@
   box.addEventListener("change",draw);draw();wrap.append(list);
   const general=notes.filter(a=>!Array.isArray(a.comment_ids)||!a.comment_ids.length);
   if(general.length){const d=el("details");d.append(el("summary","其他待核對事項（"+general.length+"）"));for(const a of general)if(typeof a.detail==="string")d.append(el("p",a.detail));wrap.append(d)}
-  if(s.fb_group_campaigns?.campaign_code==="FRG-TEST-002")wrap.append(renderReviewedSummary(s));
+  if(p.import_method==="manual_selection_v102")wrap.append(manualSummary(p));
+  else if(s.fb_group_campaigns?.campaign_code==="FRG-TEST-002")wrap.append(renderReviewedSummary(s));
   return wrap;
  }
  async function loadAll(){
@@ -401,15 +418,23 @@
    await checked(client.from("fb_group_campaigns").insert({campaign_code:code,title,unit_price_twd:price,fb_group_id:group,fb_post_id:post,fb_post_url:url||null,status:"draft"}),"建立草稿");
    e.target.reset();status.value="draft";g.value=settings.fb_group_id;const ok=await loadAll();if(ok)msg("已建立草稿活動。","success");
   })});
+  let previewKey=null;
+  const clearPreview=()=>{previewKey=null;byId("manualPreview").replaceChildren()};
+  byId("importJsonInput").addEventListener("input",clearPreview);byId("importCampaignSelect").addEventListener("change",clearPreview);
   byId("importForm").addEventListener("submit",e=>{e.preventDefault();write("留言匯入",async()=>{
    const campaign=campaigns.find(c=>c.id===byId("importCampaignSelect").value&&(c.status==="draft"||c.status==="open"));if(!campaign)throw Error("請選擇有效開團活動");
    const payload=core.parse(byId("importJsonInput").value,campaign);
+   if(payload.raw_selection_text){
+    const key=JSON.stringify([campaign.id,byId("importJsonInput").value]);
+    if(previewKey!==key){previewKey=key;byId("manualPreview").replaceChildren(manualSummary(payload));msg("已解析待核對資料，請確認預覽，再按一次匯入按鈕保存；不建立訂單。","success");return}
+    if(!confirm("保存這份待核對原始留言快照？尚未驗證會員、規格或完整性，不建立訂單。"))return;
+   }
    if(!crypto.subtle)throw Error("瀏覽器不支援安全雜湊");
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(core.canonical(payload))))).map(x=>x.toString(16).padStart(2,"0")).join("");
    const old=await checked(client.from("fb_group_comment_snapshots").select("id").eq("campaign_id",campaign.id).eq("snapshot_hash",hash).limit(1),"重複快照檢查");
    if(old?.length){msg("相同快照已存在，未重複匯入。","success");return}
    await checked(client.from("fb_group_comment_snapshots").insert({campaign_id:campaign.id,snapshot_hash:hash,is_complete:false,total_comments_seen:payload.comments.length,raw_payload:payload,synced_by:adminId}),"保存待核對快照");
-   byId("importJsonInput").value="";const ok=await loadAll();if(ok)msg("已保存 "+payload.comments.length+" 筆待核對留言；未建立預購或訂單。","success");
+   byId("importJsonInput").value="";clearPreview();const ok=await loadAll();if(ok)msg("已保存 "+payload.comments.length+" 筆待核對留言；未建立預購或訂單。","success");
   })});
   byId("settingsForm").addEventListener("submit",e=>{e.preventDefault();write("儲存設定",async()=>{
    if(!settings)throw Error("尚未讀取既有設定，禁止覆蓋");
@@ -419,12 +444,47 @@
    const data=await checked(client.from("fb_group_settings").update({fb_group_id:group,free_shipping_threshold_twd:free,shipping_fee_twd:fee,updated_at:new Date().toISOString()}).eq("id",true).eq("updated_at",settings.updated_at).select("id"),"儲存設定");
    if(data?.length!==1)throw Error("設定已被更新，請重新整理再試");const ok=await loadAll();if(ok)msg("商業參數已儲存。","success");
   })});
-  await loadAll();await initAgent();
+  await loadAll(); // Manual import mode: do not initiate remote browser-agent connections.
  }catch(e){authError((e?.message||"初始化失敗")+"。請確認已登入管理後台並重新整理。")}
 })((function makeCore(){
  function id(v,label){if(typeof v!=="string"||!/^\d{5,30}$/.test(v.trim()))throw Error(label+"必須為完整數字字串");return v.trim()}
  function int(v,label,min,max){const s=String(v);if(!/^\d+$/.test(s)||!Number.isSafeInteger(Number(s))||Number(s)<min||Number(s)>max)throw Error(label+"格式或範圍不正確");return Number(s)}
  function postUrl(v){const m=String(v).match(/^https:\/\/(?:www\.|m\.)?facebook\.com\/groups\/(\d{5,30})\/(?:permalink|posts)\/(\d{5,30})\/?(?:[?#][^\s]*)?$/i);if(!m)throw Error("請使用包含社團及貼文數字 ID 的 Facebook HTTPS 完整網址");return {group:m[1],post:m[2]}}
+ function parseSelection(raw,candidates){
+ const lines=raw.split(/\r\n|\r|\n/).map(x=>x.trim()).filter(Boolean);
+ const datePattern=/^\d{4}年\d{1,2}月\d{1,2}日(?:\s*星期[一二三四五六日天])?\s*(?:上午|下午)?\s*\d{1,2}:\d{2}(?::\d{2})?$/;
+ const starts=[];
+ for(let i=0;i+2<lines.length;i++)if(lines[i+1]==="·"&&datePattern.test(lines[i+2]))starts.push(i);
+ const result=[],warnings=[];
+ if(!starts.length)return {comments:[],warnings:["無法辨識留言標頭；原始資料已保留，請人工核對。"]};
+ if(starts[0]!==0)warnings.push("第一則留言前有未解析文字，請核對原始資料。");
+ for(let j=0;j<starts.length;j++){
+  const i=starts[j],body=lines.slice(i+3,starts[j+1]??lines.length),clean=body.slice();let edited=false,reply=false;
+  while(clean.length&&/^(回覆|已編輯)$/.test(clean[clean.length-1])){const x=clean.pop();edited=edited||x==="已編輯";reply=reply||x==="回覆"}
+  if(!reply&&j!==starts.length-1)warnings.push("第 "+(j+1)+" 則未見回覆標記，請核對分段。");
+  if(!clean.length){warnings.push("第 "+(j+1)+" 則缺少留言文字，請核對。");continue}
+  if(clean.some(x=>x==="·"||datePattern.test(x)||x==="回覆"||x==="已編輯"))warnings.push("第 "+(j+1)+" 則內含可能的結構標記，請核對。");
+  const c=candidates[j],match=candidates.length===starts.length&&c?.name===lines[i]&&/^\d{5,30}$/.test(c.id);
+  result.push({fb_display_name:lines[i],fb_profile_key:match?c.id:"",raw_text:clean.join("\n"),comment_id:"",comment_time:lines[i+2],edited});
+ }
+ if(candidates.length&& (candidates.length!==starts.length||result.some(c=>!c.fb_profile_key)))warnings.push("帳號候選未能逐筆對應，請勿視為已驗證身分。");
+ return {comments:result,warnings};
+}
+ function draftTotals(comments){
+ const totals=Object.create(null),rows=[],duplicates=new Map();
+ for(const c of comments){const key=JSON.stringify([c.fb_profile_key||c.fb_display_name,c.comment_time,c.raw_text]);duplicates.set(key,(duplicates.get(key)||0)+1)}
+ for(const c of comments){let rest=String(c.raw_text).trim(),items=[],reason="";
+  while(rest){
+   const m=rest.match(/^([^+＋\s,，、;；\n]{1,40})\s*[+＋]\s*([1-9]\d{0,5})(?=$|[\s,，、;；])/);
+   if(!m||/[0-9０-９]/.test(m[1])||!Number.isSafeInteger(Number(m[2]))){items=[];reason="規格／數量需核對";break}
+   items.push([m[1],Number(m[2])]);rest=rest.slice(m[0].length).replace(/^[\s,，、;；]+/,"");
+  }
+  for(const [v,q] of items)totals[v]=(totals[v]||0)+q;
+  const key=JSON.stringify([c.fb_profile_key||c.fb_display_name,c.comment_time,c.raw_text]);
+  rows.push({comment:c,items,reason,duplicate:duplicates.get(key)>1});
+ }
+ return {totals,rows};
+}
  function parse(raw,campaign){
   if(typeof raw!=="string"||raw.length>1500000)throw Error("JSON 格式不正確或超過大小限制");
   const v=JSON.parse(raw);
@@ -438,13 +498,22 @@
   if(gs.some(x=>id(x,"來源社團 ID")!==group)||ps.some(x=>id(x,"來源貼文 ID")!==post))throw Error("JSON 的來源識別資料互相矛盾");
   if(group!==campaign.fb_group_id||post!==campaign.fb_post_id)throw Error("來源社團／貼文與選擇的活動不符");
   const str=(x,label,max,required=false)=>{if(x==null&&!required)return "";if(typeof x!=="string"||x.length>max||(required&&!x.trim()))throw Error(label+"格式不正確");return x};
-  const comments=v.comments.map((c,i)=>{if(!c||typeof c!=="object"||Array.isArray(c))throw Error("留言第 "+(i+1)+" 筆格式不正確");return {fb_display_name:str(c.fb_display_name??c.display_name??c.author_name??c.name,"留言名稱",300),fb_profile_key:str(c.fb_profile_key??c.profile_key??c.author_id,"帳號候選識別",1000),raw_text:str(c.raw_text??c.message??c.text,"留言內容",10000,true),comment_id:str(c.comment_id??c.fb_comment_id??c.id,"留言識別",300),comment_time:str(c.comment_time??c.created_at??c.timestamp??c.time,"留言時間",300),edited:c.edited===true||c.is_edited===true}});
+  const supplied=v.comments.map((c,i)=>{if(!c||typeof c!=="object"||Array.isArray(c))throw Error("留言第 "+(i+1)+" 筆格式不正確");return {fb_display_name:str(c.fb_display_name??c.display_name??c.author_name??c.name,"留言名稱",300),fb_profile_key:str(c.fb_profile_key??c.profile_key??c.author_id,"帳號候選識別",1000),raw_text:str(c.raw_text??c.message??c.text,"留言內容",10000,true),comment_id:str(c.comment_id??c.fb_comment_id??c.id,"留言識別",300),comment_time:str(c.comment_time??c.created_at??c.timestamp??c.time,"留言時間",300),edited:c.edited===true||c.is_edited===true}});
+  const selection=str(v.raw_selection_text,"原始選取文字",1200000);
+  if(v.profile_candidates!=null&&(!Array.isArray(v.profile_candidates)||v.profile_candidates.length>5000))throw Error("帳號候選格式不正確");
+  const candidates=(v.profile_candidates||[]).map(c=>({id:str(c?.id,"候選帳號 ID",300),name:str(c?.name,"候選帳號名稱",300)}));
+  const parsed=selection?parseSelection(selection,candidates):null;
+  const comments=supplied.length?supplied:parsed?.comments||[];
+  if(comments.length>5000||comments.some(c=>c.raw_text.length>10000||c.fb_display_name.length>300))throw Error("解析留言超過長度或筆數限制");
+  if(!comments.length&&!selection.trim())throw Error("沒有留言或原始選取文字");
   const declared=v.total_comments_seen??v.totalCommentsSeen??v.comment_count;
-  if(declared!==undefined&&int(declared,"來源留言數",0,100000)!==comments.length)throw Error("來源留言筆數與 comments 不一致");
-  return {fb_group_id:group,fb_post_id:post,comments,source_claimed_complete:v.is_complete===true||v.isComplete===true||v.complete===true,identity_verified:false,comment_mapping_verified:false};
+  if(declared!==undefined&&int(declared,"來源留言數",0,100000)!==comments.length)throw Error("來源留言筆數與解析結果不一致");
+  const out={fb_group_id:group,fb_post_id:post,comments,source_claimed_complete:v.is_complete===true||v.isComplete===true||v.complete===true,identity_verified:false,comment_mapping_verified:false};
+  if(selection){Object.assign(out,{raw_selection_text:selection,profile_candidates:candidates,import_method:"manual_selection_v102",parse_status:comments.length&&!parsed.warnings.length?"parsed_pending_review":"needs_review",parse_warnings:parsed.warnings,source_parse_status:str(v.parse_status,"原始解析狀態",100)});}
+  return out;
  }
- function canonical(v){return JSON.stringify([v.fb_group_id,v.fb_post_id,v.source_claimed_complete,v.comments.map(x=>JSON.stringify(x)).sort()])}
- return {id,int,postUrl,parse,canonical}
+ function canonical(v){const base=[v.fb_group_id,v.fb_post_id,v.source_claimed_complete,v.comments.map(x=>JSON.stringify(x)).sort()];if(v.raw_selection_text)base.push(v.raw_selection_text,v.profile_candidates);return JSON.stringify(base)}
+ return {id,int,postUrl,parse,canonical,draftTotals}
 })());
 </script>
 </body>
