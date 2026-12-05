@@ -41,7 +41,7 @@ export function createHandler({env,clientFactory,fetcher}){
   async function retrieveJob(){
    if(body.job_id&&!UUID.test(body.job_id))throw Error("工作識別不正確。");
    let q=db.from("fb_group_collection_jobs").select("*").eq("created_by",user);
-   q=body.job_id?q.eq("id",body.job_id):q.order("created_at",{ascending:false}).limit(1);
+   q=body.job_id?q.eq("id",body.job_id):q.eq("provider","browserbase").order("created_at",{ascending:false}).limit(1);
    job=check(await q.maybeSingle());
   }
   if(body.action==="start"){
