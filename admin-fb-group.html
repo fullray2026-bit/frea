@@ -25,6 +25,12 @@
     .fb-review-row .fb-badge { margin-left: 8px; }
     .fb-review-raw { white-space: pre-wrap; overflow-wrap: anywhere; background: #faf7f2; padding: 10px; border-radius: 6px; }
     .fb-review-note { color: #a33f35; overflow-wrap: anywhere; }
+    .fb-decision { border-top: 1px solid var(--admin-line); padding-top: 8px; margin-top: 12px; }
+    .fb-decision label { display: block; }
+    .fb-decision textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px; }
+    .fb-decision button { margin: 4px 8px 8px 0; }
+    .fb-decision button:disabled { opacity: .5; cursor: default; }
+    .fb-decision details p { overflow-wrap: anywhere; }
   </style>
 </head>
 <body class="admin-page">
@@ -97,14 +103,14 @@
 <script>
 (async function main(core){
  const byId=id=>document.getElementById(id),authMsg=byId("fbAuthMsg"),app=byId("fbApp");
- let client,adminId,campaigns=[],settings=null,busy=false,ready=false;
+ let client,adminId,campaigns=[],settings=null,busy=false,ready=false,reviews=[];
  function authError(t){authMsg.hidden=false;authMsg.textContent=t;app.hidden=true}
  function msg(t,cls=""){const el=byId("fbMsg");el.textContent=t;el.className="admin-message "+cls}
  const timeout=(p,label)=>{let timer;return Promise.race([Promise.resolve(p),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+"逾時。若為寫入操作，請重新整理核對是否已保存，再決定是否重試。")),15000)})]).finally(()=>clearTimeout(timer))};
  const checked=async(p,label)=>{const r=await timeout(p,label);if(r.error)throw Error(label+"："+r.error.message);return r.data};
  const date=v=>v?new Date(v).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"尚未同步";
  function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
- function controls(){document.querySelectorAll("#fbApp form button[type=submit]").forEach(x=>x.disabled=busy||!ready);byId("fbReload").disabled=busy}
+ function controls(){document.querySelectorAll("#fbApp form button[type=submit], #fbApp [data-review-action]").forEach(x=>x.disabled=busy||!ready||x.dataset.currentDecision==="true");byId("fbReload").disabled=busy}
  function render(){
   const tbody=byId("campaignRows");tbody.replaceChildren();
   if(!campaigns.length){const tr=el("tr"),td=el("td","尚未建立開團活動");td.colSpan=6;tr.append(td);tbody.append(tr)}
@@ -115,6 +121,37 @@
   if(settings){byId("sGroupId").value=settings.fb_group_id;byId("sCutoff").value=settings.cutoff_day;byId("sFree").value=settings.free_shipping_threshold_twd;byId("sFee").value=settings.shipping_fee_twd}
   const g=byId("cGroupId");if(g&&!g.value&&settings)g.value=settings.fb_group_id;
  }
+ const decisionLabel=v=>({keep:"保留",exclude:"排除",reviewed:"已核對"}[v]||"待核對");
+ function reviewControl(snapshot,c,kind){
+  const events=reviews.filter(r=>r.snapshot_id===snapshot.id&&r.comment_id===c.comment_id&&r.review_kind===kind),current=events[0];
+  const panel=el("div",undefined,"fb-decision");
+  panel.append(el("p",(kind==="duplicate"?"重複留言決定：":"編輯留言核對：")+(current?decisionLabel(current.decision):"待核對"),"fb-review-summary"));
+  const label=el("label","核對備註（選填，最多 1000 字）"),note=el("textarea");note.maxLength=1000;note.rows=2;label.append(note);panel.append(label);
+  for(const decision of kind==="duplicate"?["keep","exclude"]:["reviewed"]){
+   const button=el("button",decisionLabel(decision),"fb-tab");button.type="button";button.dataset.reviewAction="true";
+   button.dataset.currentDecision=String(current?.decision===decision);button.disabled=busy||!ready||current?.decision===decision;
+   button.addEventListener("click",()=>{
+    if(busy||!ready||current?.decision===decision)return;
+    if(!confirm("將此留言標記為「"+decisionLabel(decision)+"」並保存核對紀錄？原始留言與歷次決定都會保留；不會建立訂單或發送通知。"))return;
+    write("保存核對決定",async()=>{
+     await checked(client.from("fb_group_comment_review_events").insert({snapshot_id:snapshot.id,comment_id:c.comment_id,review_kind:kind,decision,previous_event_id:current?.id||null,reason:note.value.trim()}),"保存核對紀錄");
+     const ok=await loadAll();if(ok)msg("已保存「"+decisionLabel(decision)+"」；原始快照不變，未建立訂單或發送通知。","success");
+    });
+   });panel.append(button);
+  }
+  const history=el("details");history.append(el("summary","核對紀錄（"+events.length+"）"));
+  if(!events.length)history.append(el("p","尚無核對決定。"));
+  for(const event of events)history.append(el("p",date(event.created_at)+"（台灣） · "+decisionLabel(event.decision)+" · 操作者："+String(event.actor_id)+(event.reason?" · 備註："+String(event.reason):"")));
+  panel.append(history);return panel;
+ }
+ async function loadReviews(snapshots){
+  if(!snapshots.length)return [];
+  const result=[];
+  for(let offset=0;;offset+=1000){
+   const page=await checked(client.from("fb_group_comment_review_events").select("id,snapshot_id,comment_id,review_kind,decision,previous_event_id,reason,actor_id,created_at").in("snapshot_id",snapshots.map(s=>s.id)).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+999),"核對紀錄讀取");
+   result.push(...(page||[]));if(!page||page.length<1000)return result;
+  }
+ }
  function renderSnapshotComments(s){
   const p=s.raw_payload||{},comments=Array.isArray(p.comments)?p.comments.filter(c=>c&&typeof c==="object"):[],notes=Array.isArray(p.anomalies)?p.anomalies.filter(a=>a&&typeof a==="object"):[];
   const related=c=>notes.filter(a=>Array.isArray(a.comment_ids)&&c.comment_id&&a.comment_ids.includes(c.comment_id));
@@ -123,7 +160,7 @@
   const wrap=el("div",undefined,"fb-review");
   wrap.append(el("p","已編輯 "+comments.filter(edited).length+" 則 · 疑似重複 "+comments.filter(duplicate).length+" 則（保留全部留言，尚未判定是否重複下單）","fb-review-summary"));
   if(p.source_campaign_code&&p.source_campaign_code!==s.fb_group_campaigns?.campaign_code)wrap.append(el("p","原貼文活動編號："+String(p.source_campaign_code)+"；本快照歸屬："+String(s.fb_group_campaigns?.campaign_code||"未指定"),"admin-order-meta"));
-  wrap.append(el("p","此處僅查看異常；展開或篩選不會變更核對狀態、建立訂單或發送通知。","admin-order-meta"));
+  wrap.append(el("p","展開或篩選僅供查看；按「保留／排除／已核對」並確認後才保存決定。排除不刪除原始留言，也不建立訂單或發送通知。","admin-order-meta"));
   const label=el("label",undefined,"fb-review-filter"),box=el("input");box.type="checkbox";label.append(box,el("span","只顯示已編輯／疑似重複留言"));wrap.append(label);
   const list=el("div",undefined,"fb-review-comments");
   function draw(){
@@ -144,6 +181,7 @@
      }
     }
     if(edited(c)&&!related(c).some(a=>a.type==="edited_comment"))row.append(el("p","此留言已編輯；快照僅保留擷取時內容，無法還原編輯前內容。","fb-review-note"));
+    if(c.comment_id){if(duplicate(c))row.append(reviewControl(s,c,"duplicate"));if(edited(c))row.append(reviewControl(s,c,"edited"));}
     list.append(row);
    });
    if(!list.childNodes.length)list.append(el("p",box.checked?"沒有已編輯／疑似重複留言。":"此快照沒有可顯示的留言。"));
@@ -160,6 +198,7 @@
     checked(client.from("fb_group_campaigns").select("id,campaign_code,title,unit_price_twd,fb_group_id,fb_post_id,fb_post_url,status,last_synced_at").order("created_at",{ascending:false}),"開團活動讀取"),
     checked(client.from("fb_group_comment_snapshots").select("id,campaign_id,created_at,total_comments_seen,is_complete,raw_payload,fb_group_campaigns(campaign_code,title)").order("created_at",{ascending:false}).limit(20),"留言快照讀取"),
     checked(client.from("fb_group_settings").select("id,fb_group_id,cutoff_day,free_shipping_threshold_twd,shipping_fee_twd,updated_at").eq("id",true).maybeSingle(),"商業參數讀取")]);
+   reviews=await loadReviews(ss||[]);
    campaigns=cs||[];settings=st;render();
    const list=byId("snapshotList");list.replaceChildren();if(!(ss||[]).length)list.append(el("p","尚無同步紀錄","admin-empty"));
    for(const s of ss||[]){const a=el("article",undefined,"admin-order");a.append(el("h3",(s.fb_group_campaigns?.campaign_code||"")+"｜"+(s.fb_group_campaigns?.title||"未知活動")),el("p","同步時間（台灣）："+date(s.created_at)+" · "+s.total_comments_seen+" 筆留言","admin-order-meta"),el("p",s.is_complete?"既有紀錄標示完整；仍須核對":"待核對來源完整性；未建立訂單","fb-badge warn"));a.append(renderSnapshotComments(s));list.append(a)}
