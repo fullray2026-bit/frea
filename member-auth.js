@@ -22,6 +22,8 @@
   const loginForm = byId("loginForm");
   const profileForm = byId("profileForm");
   const deliveryForm = byId("deliveryForm");
+  const ezwayForm = byId("ezwayForm") || deliveryForm;
+  const storeDeliveryForm = byId("storeDeliveryForm");
   const membershipForm = byId("membershipForm");
   const query = new URLSearchParams(window.location.search);
   const returnTo = ["personal-shopping.html","checkout.html"].includes(query.get("return")) ? query.get("return") : "";
@@ -203,9 +205,10 @@
     setField(deliveryForm, "recipientPhone", address.recipient_phone);
     setField(deliveryForm, "postalCode", address.postal_code);
     setField(deliveryForm, "address", address.address);
-    setField(deliveryForm, "ezwayName", ezway.real_name);
-    setField(deliveryForm, "ezwayPhone", ezway.mobile);
+    setField(ezwayForm, "ezwayName", ezway.real_name);
+    setField(ezwayForm, "ezwayPhone", ezway.mobile);
     try { await window.FreaAddressBook.member(client,user,deliveryForm); } catch { message("deliveryMessage","常用地址暫時無法載入，請重新整理。","error"); }
+    await loadStoreDelivery(user,profile);
     await renderOrders();
     activateTab("profile");
     show("member", false);
@@ -382,9 +385,39 @@
     message("profileMessage", "基本資料已儲存。", "success");
   });
 
-  deliveryForm.addEventListener("submit", async (event) => {
+  let storeLoadToken=0;
+  async function loadStoreDelivery(user,profile){
+    if(!storeDeliveryForm)return;
+    const token=++storeLoadToken,button=storeDeliveryForm.querySelector('button[type="submit"]');
+    button.disabled=true;storeDeliveryForm.reset();
+    message("storeDeliveryMessage","讀取取貨資料…","");
+    try{
+      const r=await client.from("fb_member_delivery").select("pickup_name,pickup_phone,store_name,store_code").eq("user_id",user.id).maybeSingle();
+      if(token!==storeLoadToken||currentUser?.id!==user.id)return;
+      if(r.error)throw r.error;
+      const d=r.data||{};
+      for(const k of ["pickup_name","pickup_phone","store_name","store_code"])setField(storeDeliveryForm,k,d[k]??(k==="pickup_name"?profile.full_name:k==="pickup_phone"?profile.phone:""));
+      button.disabled=false;message("storeDeliveryMessage","","");
+    }catch(e){if(token===storeLoadToken&&currentUser?.id===user.id)message("storeDeliveryMessage","無法讀取7-11資料，請重新整理後再試。","error")}
+  }
+  if(storeDeliveryForm)storeDeliveryForm.addEventListener("submit",async event=>{
     event.preventDefault();
-    const data = new FormData(deliveryForm);
+    const user=currentUser,button=storeDeliveryForm.querySelector('button[type="submit"]');
+    if(!user||button.disabled)return;
+    const data=new FormData(storeDeliveryForm);
+    const get=k=>String(data.get(k)||"").trim();
+    const p={p_name:get("pickup_name"),p_phone:get("pickup_phone"),p_store_name:get("store_name"),p_store_code:get("store_code")};
+    if(!p.p_name||!p.p_store_name||!/^09[0-9]{8}$/.test(p.p_phone)||!/^\d{6}$/.test(p.p_store_code))return message("storeDeliveryMessage","請填妥姓名、手機及門市資料。","error");
+    button.disabled=true;
+    try{
+      const r=await client.rpc("save_member_store_delivery",p);if(r.error)throw r.error;
+      if(currentUser?.id===user.id)message("storeDeliveryMessage","7-11店到店資料已儲存，既有訂單不受影響。","success");
+    }catch(e){if(currentUser?.id===user.id)message("storeDeliveryMessage",readableError(e),"error")}
+    finally{if(currentUser?.id===user.id)button.disabled=false}
+  });
+  ezwayForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(ezwayForm);
     const ezwayQuery = client.from("ezway_profiles").upsert({
       user_id: currentUser.id,
       real_name: String(data.get("ezwayName") || "").trim(),
@@ -409,7 +442,7 @@
       recoveryMode = true; recoveryReady = true; show("reset", false); return;
     }
     if (recoveryMode) return;
-    if (event === "SIGNED_OUT") { window.freaOrderDetails?.close(); currentUser=null; show("login", false); }
+    if (event === "SIGNED_OUT") { window.freaOrderDetails?.close(); currentUser=null; storeLoadToken++;if(storeDeliveryForm){storeDeliveryForm.reset();storeDeliveryForm.querySelector("button").disabled=true;} show("login", false); }
     if (event === "SIGNED_IN" && session && (!currentUser || currentUser.id !== session.user.id)) {
       if (redirectAfterAuth()) return;
       setTimeout(() => loadMember(session.user).catch(async () => { await client.auth.signOut(); show("login", false); }), 0);
