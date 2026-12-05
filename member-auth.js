@@ -32,7 +32,7 @@
   let currentAddressId = null;
   let currentMemberAccount = null;
   let currentApplication = null;
-  const memberTypeLabels = { A01: "A01 fréa 內部專用", B01: "B01 企業會員", C01: "C01 團購主／部落客", D01: "D01 一般會員" };
+  const memberTypeLabels = { A01: "A01 fréa 內部專用", B01: "B01 企業會員", C01: "C01 團購主／部落客", D01: "D01 一般會員", FB01: "FB01 社團會員" };
   const reviewLabels = { not_required: "一般會員", draft: "資料尚未送出", submitted: "待審核", under_review: "審核中", approved: "審核通過", changes_requested: "請補充資料", rejected: "審核未通過" };
   const formatMoney = (amount, currency) => (currency === "JPY" ? "¥" : "NT$") + Number(amount || 0).toLocaleString(currency === "JPY" ? "ja-JP" : "zh-TW");
 
