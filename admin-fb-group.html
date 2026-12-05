@@ -17,6 +17,14 @@
     .fb-comment-row { padding: 6px 0; border-bottom: 1px solid #ece3d8; }
     .fb-comment-row:last-child { border-bottom: 0; }
     .fb-import-textarea { width: 100%; min-height: 84px; margin-top: 8px; font-family: monospace; font-size: 12px; padding: 8px; border: 1px solid var(--admin-line); border-radius: 8px; box-sizing: border-box; }
+    .fb-review-summary { font-weight: 600; }
+    .fb-review-filter { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+    .fb-review-filter input { width: auto; }
+    .fb-review-row { padding: 12px; margin: 8px 0; border: 1px solid var(--admin-line); border-radius: 8px; }
+    .fb-review-row summary { cursor: pointer; line-height: 2; overflow-wrap: anywhere; }
+    .fb-review-row .fb-badge { margin-left: 8px; }
+    .fb-review-raw { white-space: pre-wrap; overflow-wrap: anywhere; background: #faf7f2; padding: 10px; border-radius: 6px; }
+    .fb-review-note { color: #a33f35; overflow-wrap: anywhere; }
   </style>
 </head>
 <body class="admin-page">
@@ -107,6 +115,44 @@
   if(settings){byId("sGroupId").value=settings.fb_group_id;byId("sCutoff").value=settings.cutoff_day;byId("sFree").value=settings.free_shipping_threshold_twd;byId("sFee").value=settings.shipping_fee_twd}
   const g=byId("cGroupId");if(g&&!g.value&&settings)g.value=settings.fb_group_id;
  }
+ function renderSnapshotComments(s){
+  const p=s.raw_payload||{},comments=Array.isArray(p.comments)?p.comments.filter(c=>c&&typeof c==="object"):[],notes=Array.isArray(p.anomalies)?p.anomalies.filter(a=>a&&typeof a==="object"):[];
+  const related=c=>notes.filter(a=>Array.isArray(a.comment_ids)&&c.comment_id&&a.comment_ids.includes(c.comment_id));
+  const edited=c=>c.edited===true||related(c).some(a=>a.type==="edited_comment");
+  const duplicate=c=>related(c).some(a=>a.type==="same_author_same_text_distinct_ids");
+  const wrap=el("div",undefined,"fb-review");
+  wrap.append(el("p","已編輯 "+comments.filter(edited).length+" 則 · 疑似重複 "+comments.filter(duplicate).length+" 則（保留全部留言，尚未判定是否重複下單）","fb-review-summary"));
+  if(p.source_campaign_code&&p.source_campaign_code!==s.fb_group_campaigns?.campaign_code)wrap.append(el("p","原貼文活動編號："+String(p.source_campaign_code)+"；本快照歸屬："+String(s.fb_group_campaigns?.campaign_code||"未指定"),"admin-order-meta"));
+  wrap.append(el("p","此處僅查看異常；展開或篩選不會變更核對狀態、建立訂單或發送通知。","admin-order-meta"));
+  const label=el("label",undefined,"fb-review-filter"),box=el("input");box.type="checkbox";label.append(box,el("span","只顯示已編輯／疑似重複留言"));wrap.append(label);
+  const list=el("div",undefined,"fb-review-comments");
+  function draw(){
+   list.replaceChildren();
+   comments.forEach((c,i)=>{
+    if(box.checked&&!edited(c)&&!duplicate(c))return;
+    const row=el("details",undefined,"fb-review-row");row.open=edited(c)||duplicate(c);
+    const summary=el("summary");summary.append(el("span","第 "+(i+1)+" 則 · "+String(c.fb_display_name||"未識別")));
+    if(edited(c))summary.append(el("span","已編輯","fb-badge warn"));
+    if(duplicate(c))summary.append(el("span","疑似重複","fb-badge warn"));
+    if(!edited(c)&&!duplicate(c))summary.append(el("span","無上述異常標記","fb-badge"));
+    row.append(summary,el("p",String(c.raw_text||""),"fb-review-raw"),el("p","留言 ID："+String(c.comment_id||"未提供")+" · 原始時間："+String(c.comment_time||"未提供"),"admin-order-meta"));
+    for(const a of related(c)){
+     if(typeof a.detail==="string")row.append(el("p",a.detail,"fb-review-note"));
+     if(a.type==="same_author_same_text_distinct_ids"){
+      const ids=a.comment_ids.filter(id=>id!==c.comment_id);row.append(el("p","關聯留言 ID："+ids.join("、"),"admin-order-meta"));
+      for(const other of comments.filter(x=>ids.includes(x.comment_id)))row.append(el("p","對照："+String(other.fb_display_name||"未識別")+"："+String(other.raw_text||""),"fb-review-raw"));
+     }
+    }
+    if(edited(c)&&!related(c).some(a=>a.type==="edited_comment"))row.append(el("p","此留言已編輯；快照僅保留擷取時內容，無法還原編輯前內容。","fb-review-note"));
+    list.append(row);
+   });
+   if(!list.childNodes.length)list.append(el("p",box.checked?"沒有已編輯／疑似重複留言。":"此快照沒有可顯示的留言。"));
+  }
+  box.addEventListener("change",draw);draw();wrap.append(list);
+  const general=notes.filter(a=>!Array.isArray(a.comment_ids)||!a.comment_ids.length);
+  if(general.length){const d=el("details");d.append(el("summary","其他待核對事項（"+general.length+"）"));for(const a of general)if(typeof a.detail==="string")d.append(el("p",a.detail));wrap.append(d)}
+  return wrap;
+ }
  async function loadAll(){
   ready=false;controls();msg("讀取資料中…");
   try{
@@ -116,7 +162,7 @@
     checked(client.from("fb_group_settings").select("id,fb_group_id,cutoff_day,free_shipping_threshold_twd,shipping_fee_twd,updated_at").eq("id",true).maybeSingle(),"商業參數讀取")]);
    campaigns=cs||[];settings=st;render();
    const list=byId("snapshotList");list.replaceChildren();if(!(ss||[]).length)list.append(el("p","尚無同步紀錄","admin-empty"));
-   for(const s of ss||[]){const a=el("article",undefined,"admin-order");a.append(el("h3",(s.fb_group_campaigns?.campaign_code||"")+"｜"+(s.fb_group_campaigns?.title||"未知活動")),el("p","同步時間（台灣）："+date(s.created_at)+" · "+s.total_comments_seen+" 筆留言","admin-order-meta"),el("p",s.is_complete?"既有紀錄標示完整；仍須核對":"待核對來源完整性；未建立訂單","fb-badge warn"));const d=el("div",undefined,"fb-comments");const comments=Array.isArray(s.raw_payload?.comments)?s.raw_payload.comments:[];for(const c of comments){if(c&&typeof c==="object")d.append(el("div",String(c.fb_display_name||"未識別")+"："+String(c.raw_text||""),"fb-comment-row"))}a.append(d);list.append(a)}
+   for(const s of ss||[]){const a=el("article",undefined,"admin-order");a.append(el("h3",(s.fb_group_campaigns?.campaign_code||"")+"｜"+(s.fb_group_campaigns?.title||"未知活動")),el("p","同步時間（台灣）："+date(s.created_at)+" · "+s.total_comments_seen+" 筆留言","admin-order-meta"),el("p",s.is_complete?"既有紀錄標示完整；仍須核對":"待核對來源完整性；未建立訂單","fb-badge warn"));a.append(renderSnapshotComments(s));list.append(a)}
    ready=!!settings;msg(ready?"資料已更新（台灣時間）："+date(new Date().toISOString()):"缺少商業參數；請先核對資料庫設定。",ready?"success":"error");return ready;
   }catch(e){msg(e.message||"資料讀取失敗","error");return false}finally{controls()}
  }
