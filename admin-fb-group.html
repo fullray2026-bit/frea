@@ -34,6 +34,11 @@
     .fb-collection-summary { margin-top: 20px; padding: 16px; border: 1px solid var(--admin-line); border-radius: 8px; background: #fff; }
     .fb-collection-summary h4 { margin: 8px 0; }
     .fb-summary-pending { border-top: 1px solid var(--admin-line); padding-top: 8px; overflow-wrap: anywhere; }
+    .fb-agent-action { padding: 14px; border: 1px solid var(--admin-line); margin: 12px 0; border-radius: 8px; }
+    .fb-agent-action label { display: block; margin: 8px 0; }
+    .fb-agent-action input, .fb-agent-action select { display: block; max-width: 100%; }
+    #fbAgentPanel button { margin: 4px 8px 4px 0; }
+    #fbAgentPanel button:disabled { opacity: .5; cursor: default; }
   </style>
 </head>
 <body class="admin-page">
@@ -71,6 +76,18 @@
 
     <!-- 分頁 2：同步紀錄與貼上匯入 -->
     <section data-panel="snapshots" hidden>
+      <section id="fbAgentPanel" class="admin-card" style="margin-bottom:16px">
+        <h2>AI 社團收單</h2>
+        <p>選擇活動後按「開始收單」，代理會讀取指定貼文、核對來源並保存待核對快照。遇到登入或存取限制會顯示原因；不建立正式訂單、不發送通知。</p>
+        <label>指定活動<select id="agentCampaign"></select></label>
+        <p id="agentSource" class="admin-order-meta"></p>
+        <button id="agentStart" type="button" class="admin-primary" disabled>開始收單</button>
+        <button id="agentResume" type="button" class="fb-tab" disabled>恢復／更新工作</button>
+        <button id="agentStop" type="button" class="fb-tab" disabled>停止工作</button>
+        <p id="agentMessage" role="status">正在檢查代理連線…</p>
+        <p class="admin-order-meta">請保持頁面開啟以更新結果；若關閉頁面，重新進入後會恢復工作並讀回結果。獨立代理首次可能需要登入，API 執行會產生費用。</p>
+        <div id="agentActions"></div>
+      </section>
       <form id="importForm" class="admin-card" style="margin-bottom:16px">
         <h2>貼上擴充套件抓單資料</h2>
         <div class="fb-grid">
@@ -123,6 +140,7 @@
   if(active.some(c=>c.id===prev))select.value=prev;
   if(settings){byId("sGroupId").value=settings.fb_group_id;byId("sCutoff").value=settings.cutoff_day;byId("sFree").value=settings.free_shipping_threshold_twd;byId("sFee").value=settings.shipping_fee_twd}
   const g=byId("cGroupId");if(g&&!g.value&&settings)g.value=settings.fb_group_id;
+  renderAgentCampaigns();
  }
  const decisionLabel=v=>({keep:"保留",exclude:"排除",reviewed:"已核對"}[v]||"待核對");
  function reviewControl(snapshot,c,kind){
@@ -206,6 +224,105 @@
   }
   section.append(el("p","無法解析的留言不估算數量，請由上方原始留言核對。會員綁定、來源完整性及付款等核驗仍獨立保留。","admin-order-meta"));
   return section;
+ }
+ let agentJob=null,agentReady=false,agentBusy=false,agentTimer=null,agentLoaded=false,agentCompleted=null;
+ const agentActive=j=>j&&["starting","running","waiting","unknown"].includes(j.status);
+ function agentControls(){
+  byId("agentStart").disabled=!agentReady||agentBusy||!!agentActive(agentJob)||!byId("agentCampaign").value;
+  byId("agentResume").disabled=agentBusy||!agentJob;
+  byId("agentStop").disabled=agentBusy||!agentActive(agentJob);
+ }
+ function renderAgentCampaigns(){
+  const select=byId("agentCampaign");if(!select)return;
+  const previous=select.value;select.replaceChildren();
+  for(const c of campaigns.filter(c=>["draft","open"].includes(c.status))){const o=el("option",c.campaign_code+"｜"+c.title);o.value=c.id;select.append(o)}
+  if([...select.options].some(o=>o.value===previous))select.value=previous;
+  const c=campaigns.find(c=>c.id===select.value);
+  byId("agentSource").textContent=c?"指定來源：社團 "+c.fb_group_id+"／貼文 "+c.fb_post_id:"請先建立有效的開團活動。";
+  agentControls();
+ }
+ async function agentCall(body){
+  const result=await client.functions.invoke("fb-group-agent",{body});
+  if(result.error){let message="代理服務連線未完成，請按「恢復／更新工作」查看同一工作，不要重複啟動。";try{const data=await result.error.context.json();if(data.error)message=data.error;}catch{}throw Error(message)}
+  if(result.data.error)throw Error(result.data.error);return result.data;
+ }
+ function showAgentJob(result){
+  if(result.job)agentJob=result.job;
+  const labels={starting:"啟動中",running:"讀取中",waiting:"等待授權／登入",unknown:"啟動結果待確認",completed:"快照已保存",blocked:"已停止",failed:"啟動失敗",cancelled:"已要求停止"};
+  byId("agentMessage").textContent=agentJob?(labels[agentJob.status]||agentJob.status)+"："+agentJob.message:(result.message||"尚無收單工作。");
+  agentControls();
+ }
+ function showAgentActions(actions){
+  const area=byId("agentActions");area.replaceChildren();
+  for(const a of actions||[]){
+   const panel=el("div",undefined,"fb-agent-action");
+   if(a.type==="browser_origin_access"){
+    panel.append(el("p","代理要求瀏覽網站："+String(a.origin)),el("p",String(a.reason||"")));
+    for(const [decision,label] of [["approve","允許此 Facebook 網站"],["deny","拒絕"]]){
+     const button=el("button",label,"fb-tab");button.type="button";
+     button.addEventListener("click",()=>agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,decision}));panel.append(button);
+    }
+   }else if(a.type==="browser_authentication"){
+    panel.append(el("h4","需要你完成 Facebook 登入"),el("p","登入目的地："+String(a.credential_origin)),el("p","登入資料只經專用登入通道轉交，不會存入收單資料或聊天。請確認目的地後輸入；不用複製任何留言。"));
+    const form=el("form"),select=el("select"),fields=el("div");form.autocomplete="off";
+    if((a.options||[]).length){for(const o of a.options){const option=el("option",String(o.label));option.value=o.id;select.append(option)}const label=el("label","登入方式");label.append(select);form.append(label)}
+    const inputs=[];
+    function drawFields(){
+     fields.replaceChildren();inputs.length=0;
+     const option=(a.options||[]).find(o=>o.id===select.value);
+     for(const f of (a.fields||[]).filter(f=>!option||option.field_ids.includes(f.id))){
+      const label=el("label",String(f.label||"登入欄位")),input=el("input");input.type="password";input.autocomplete="off";input.required=f.required;input.maxLength=3000;label.append(input);fields.append(label);inputs.push({field:f,input});
+     }
+    }
+    select.addEventListener("change",drawFields);drawFields();form.append(fields);
+    const submit=el("button","送出此登入步驟","fb-tab");submit.type="submit";form.append(submit);
+    form.addEventListener("submit",event=>{
+     event.preventDefault();
+     const values=inputs.map(({field,input})=>({field_id:field.id,value:input.value})).filter(f=>f.value);
+     const selected=select.value;for(const {input} of inputs)input.value="";
+     agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,fields:values,...(selected?{selected_option:selected}:{})});
+    });
+    const cancel=el("button","取消登入","fb-tab");cancel.type="button";cancel.addEventListener("click",()=>agentSubmit({action:"approval",job_id:agentJob.id,request_id:a.request_id,cancel:true}));form.append(cancel);panel.append(form);
+   }else panel.append(el("p","代理要求了未支援的操作，請停止此工作。"));
+   area.append(panel);
+  }
+ }
+ async function agentPoll(){
+  if(!agentJob||agentBusy)return;
+  agentBusy=true;agentControls();
+  try{
+   const result=await agentCall({action:"poll",job_id:agentJob.id});showAgentJob(result);showAgentActions(result.actions);
+   if(agentJob?.status==="completed"&&agentCompleted!==agentJob.id){agentCompleted=agentJob.id;await loadAll();}
+   if(agentActive(agentJob)&&!(result.actions||[]).length){clearTimeout(agentTimer);agentTimer=setTimeout(agentPoll,5000);}
+  }catch(e){byId("agentMessage").textContent=e.message;clearTimeout(agentTimer);}
+  finally{agentBusy=false;agentControls();}
+ }
+ async function agentSubmit(body){
+  if(agentBusy)return;agentBusy=true;clearTimeout(agentTimer);agentControls();
+  byId("agentActions").replaceChildren();
+  try{showAgentJob(await agentCall(body));agentTimer=setTimeout(agentPoll,1500);}
+  catch(e){byId("agentMessage").textContent=e.message+" 請恢復工作以確認此步驟是否已接受。";}
+  finally{if(body.fields)for(const f of body.fields)f.value="";agentBusy=false;agentControls();}
+ }
+ async function initAgent(){
+  if(agentLoaded)return;agentLoaded=true;renderAgentCampaigns();
+  byId("agentCampaign").addEventListener("change",renderAgentCampaigns);
+  byId("agentStart").addEventListener("click",async()=>{
+   if(agentBusy||agentActive(agentJob)||!agentReady)return;
+   agentBusy=true;agentControls();byId("agentMessage").textContent="正在啟動指定活動的收單工作…";
+   try{
+    const request_id=crypto.randomUUID();showAgentActions([]);
+    const result=await agentCall({action:"start",request_id,campaign_id:byId("agentCampaign").value});showAgentJob(result);agentTimer=setTimeout(agentPoll,1500);
+   }catch(e){byId("agentMessage").textContent=e.message;}
+   finally{agentBusy=false;agentControls();}
+  });
+  byId("agentResume").addEventListener("click",()=>{clearTimeout(agentTimer);agentPoll();});
+  byId("agentStop").addEventListener("click",()=>agentSubmit({action:"cancel",job_id:agentJob.id}));
+  try{
+   const status=await agentCall({action:"status"});agentReady=status.ready===true;byId("agentMessage").textContent=status.message;
+   const latest=await agentCall({action:"latest"});if(latest.job){showAgentJob(latest);if(agentActive(agentJob))agentTimer=setTimeout(agentPoll,1000);}
+  }catch(e){byId("agentMessage").textContent=e.message;}
+  agentControls();
  }
  function renderSnapshotComments(s){
   const p=s.raw_payload||{},comments=Array.isArray(p.comments)?p.comments.filter(c=>c&&typeof c==="object"):[],notes=Array.isArray(p.anomalies)?p.anomalies.filter(a=>a&&typeof a==="object"):[];
@@ -309,7 +426,7 @@
    const data=await checked(client.from("fb_group_settings").update({fb_group_id:group,free_shipping_threshold_twd:free,shipping_fee_twd:fee,updated_at:new Date().toISOString()}).eq("id",true).eq("updated_at",settings.updated_at).select("id"),"儲存設定");
    if(data?.length!==1)throw Error("設定已被更新，請重新整理再試");const ok=await loadAll();if(ok)msg("商業參數已儲存。","success");
   })});
-  await loadAll();
+  await loadAll();await initAgent();
  }catch(e){authError((e?.message||"初始化失敗")+"。請確認已登入管理後台並重新整理。")}
 })((function makeCore(){
  function id(v,label){if(typeof v!=="string"||!/^\d{5,30}$/.test(v.trim()))throw Error(label+"必須為完整數字字串");return v.trim()}
