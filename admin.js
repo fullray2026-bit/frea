@@ -15,7 +15,7 @@
   const login = document.getElementById("adminLogin");
   const shell = document.getElementById("adminShell");
   const loginForm = document.getElementById("adminLoginForm");
-  const titles = { merchCategories:"分類管理",merchActivities:"活動管理", overview: "管理總覽", members: "會員管理", orders: "訂單管理", personal: "代購訂單管理", master: "商品主檔", costs: "商品成本試算", purchases: "進貨管理", inventory: "常態商品庫存", products: "商品管理" };
+  const titles = { merchCategories:"分類管理",merchActivities:"活動管理", overview: "管理總覽", members: "會員管理", orders: "訂單管理", personal: "代購訂單管理", master: "商品主檔", costs: "商品成本試算", purchases: "進貨管理", inventory: "常態商品庫存", products: "商品管理", fbGroup: "社團喊單管理" };
   const brandLabels = { catalog: "依商品主檔分類", kayanoya: "茅乃舍", kinto: "KINTO", kajidonya: "家事問屋", akomeya: "AKOMEYA TOKYO", "fukuoka-coffee": "福岡咖啡精選", "lifestyle-picks": "生活雜貨精選" };
   const statusLabels = {
     pending_payment: "待匯款",
@@ -1220,6 +1220,7 @@
     if(current!==view&&!guarded&&window.FreaUnsaved&&!window.FreaUnsaved.confirm("切換頁面"))return false;
     if(view === "nora"){const frame=byId("adminNoraFrame");if(!frame.getAttribute("src"))frame.src="admin-nora.html?embedded=1&v=four-fixes-20261128-1";}
     if(view === "social"){const frame=byId("adminSocialFrame");if(!frame.getAttribute("src"))frame.src="admin-social.html?embedded=1&v=four-fixes-20261128-1";}
+    if(view === "fbGroup"){const frame=byId("adminFbGroupFrame");if(!frame.getAttribute("src"))frame.src="admin-fb-group.html?embedded=1";}
     if (view === "costs" || view === "personal") refreshBankRate();
     document.querySelectorAll("[data-admin-panel]").forEach(panel => {
       panel.hidden = panel.dataset.adminPanel !== view;
