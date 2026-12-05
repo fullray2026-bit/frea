@@ -260,7 +260,11 @@
   try{const u=new URL(a.url);if(u.protocol!=="https:"||!["www.browserbase.com","browserbase.com","live.browserbase.com","live-alpha.browserbase.com"].includes(u.hostname))throw Error();link.href=u.href;}catch{panel.append(el("p","驗證畫面網址不正確，已停止。"));area.append(panel);continue;}
   link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
   panel.append(el("p","請在遠端瀏覽器親自完成 Facebook 驗證；帳密不經本後台。完成後回來按下方按鈕。"),link);
-  const resume=el("button","我已完成驗證，繼續收單","fb-tab");resume.type="button";resume.addEventListener("click",()=>agentSubmit({action:"resume",job_id:agentJob.id}));panel.append(resume);area.append(panel);
+  const confirmLabel=el("label"),confirmed=el("input");confirmed.type="checkbox";confirmLabel.append(confirmed,el("span","我已在上方遠端畫面完成驗證，並看見指定社團貼文（不是自己的其他 Facebook 分頁）"));
+  const resume=el("button","檢查登入狀態並繼續收單","fb-tab");resume.type="button";resume.disabled=true;
+  confirmed.addEventListener("change",()=>{resume.disabled=!confirmed.checked});
+  resume.addEventListener("click",()=>{if(confirmed.checked)agentSubmit({action:"resume",job_id:agentJob.id,login_confirmed:true})});
+  panel.append(el("p","如果仍看到登入欄位或安全驗證，請留在遠端畫面完成；不要先按繼續。按下後代理仍須自行確認登入結果。"),confirmLabel,resume);area.append(panel);
  }
 }
  function showBrowserbaseConnect(){
@@ -318,6 +322,7 @@
   const edited=c=>c.edited===true||related(c).some(a=>a.type==="edited_comment");
   const duplicate=c=>related(c).some(a=>a.type==="same_author_same_text_distinct_ids");
   const wrap=el("div",undefined,"fb-review");
+  if(p.import_method==="work_browser_read_only")wrap.append(el("p","本快照由 Work 沿用現有 Facebook 登入重新讀取；不是 Browserbase 自動收單成功。原始快照及舊核對紀錄另行保留，本次新快照的異常須核對後才計入彙總。","fb-review-note"));
   wrap.append(el("p","已編輯 "+comments.filter(edited).length+" 則 · 疑似重複 "+comments.filter(duplicate).length+" 則（保留全部留言，尚未判定是否重複下單）","fb-review-summary"));
   if(p.source_campaign_code&&p.source_campaign_code!==s.fb_group_campaigns?.campaign_code)wrap.append(el("p","原貼文活動編號："+String(p.source_campaign_code)+"；本快照歸屬："+String(s.fb_group_campaigns?.campaign_code||"未指定"),"admin-order-meta"));
   wrap.append(el("p","展開或篩選僅供查看；按「保留／排除／已核對」並確認後才保存決定。排除不刪除原始留言，也不建立訂單或發送通知。","admin-order-meta"));
