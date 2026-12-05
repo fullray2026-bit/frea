@@ -97,7 +97,7 @@
 <nav class="member-tabs" aria-label="會員中心功能">
 <button class="member-tab is-active" type="button" data-member-tab="profile">基本資料</button>
 <button class="member-tab" type="button" data-member-tab="orders">訂單紀錄</button>
-<button class="member-tab" type="button" data-member-tab="delivery">收件與 EZ WAY</button>
+<button class="member-tab" type="button" data-member-tab="delivery">配送與 EZ WAY</button>
 <button class="member-tab" type="button" data-member-tab="membership">會員資格</button>
 </nav>
 <section class="member-panel" data-member-panel="profile">
@@ -128,7 +128,7 @@
 <div id="orderList"></div>
 </section>
 <section class="member-panel" data-member-panel="delivery" hidden>
-<div class="member-section-head"><div><div class="eyebrow">Delivery & Customs</div><h2 class="serif">收件與 EZ WAY 資訊</h2></div><p>供日後結帳與台灣實名通關使用。</p></div>
+<div class="member-section-head"><div><div class="eyebrow">Delivery & Customs</div><h2 class="serif">配送與 EZ WAY 資訊</h2></div><p>供日後結帳與台灣實名通關使用。</p></div>
 <form id="deliveryForm" class="auth-form">
 
 <div class="form-grid">
@@ -137,6 +137,20 @@
 <div class="field"><label>郵遞區號</label><input name="postalCode" inputmode="numeric" autocomplete="shipping postal-code"></div>
 <div class="field full"><label>收件地址</label><input name="address" autocomplete="shipping street-address" placeholder="縣市、區域、街道門牌"></div>
 </div>
+</form>
+<form id="storeDeliveryForm" class="auth-form" style="margin:22px 0 24px">
+<h3 class="member-form-title serif">7-11 店到店資料</h3>
+<p class="member-privacy-note">儲存常用取貨人及門市資料，待訂單成立後再選擇配送方式。</p>
+<div class="form-grid">
+<div class="field"><label for="storePickupName">取貨人姓名</label><input id="storePickupName" name="pickup_name" autocomplete="shipping name" maxlength="100" required></div>
+<div class="field"><label for="storePickupPhone">取貨人手機</label><input id="storePickupPhone" name="pickup_phone" type="tel" autocomplete="shipping tel" pattern="09[0-9]{8}" required></div>
+<div class="field"><label for="storeName">7-11 門市名稱</label><input id="storeName" name="store_name" maxlength="100" required></div>
+<div class="field"><label for="storeCode">7-11 門市店號</label><input id="storeCode" name="store_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6位數門市店號" required></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><button class="btn auth-btn" type="submit" disabled>儲存7-11店到店資料</button><a href="https://emap.pcsc.com.tw/" target="_blank" rel="noopener noreferrer">查詢7-11門市名稱及店號</a></div>
+<div id="storeDeliveryMessage" class="auth-message" role="status"></div>
+</form>
+<form id="ezwayForm" class="auth-form">
 <h3 class="member-form-title serif">EZ WAY 實名通關資料</h3><p class="member-privacy-note">姓名與手機號碼應與 EZ WAY 易利委 App 的實名認證資料一致。若因買方填寫錯誤導致通關延誤或失敗，由此產生的必要處理費用由買方負擔。</p>
 <div class="form-grid">
 <div class="field"><label>實名認證姓名</label><input name="ezwayName" autocomplete="name"></div>
@@ -200,7 +214,7 @@
     setField(profileForm,"phone",member.phone);
     profileForm.elements.newsletter.checked=Boolean(member.newsletter);
     const delivery=member.delivery||{};
-    ["recipientName","recipientPhone","postalCode","address","ezwayName","ezwayPhone"].forEach(name=>setField(deliveryForm,name,delivery[name]));
+    ["recipientName","recipientPhone","postalCode","address"].forEach(name=>setField(deliveryForm,name,delivery[name]));["ezwayName","ezwayPhone"].forEach(name=>setField(document.getElementById("ezwayForm"),name,delivery[name]));
     renderOrders(member);
     activateTab("profile");
   }
@@ -248,15 +262,15 @@
     if(member){document.getElementById("memberGreeting").textContent=member.name+"，歡迎回到 fréa。";message("profileMessage","基本資料已儲存在此瀏覽器。","success");}
   });
 
-  deliveryForm.addEventListener("submit",event=>{
+  document.getElementById("ezwayForm").addEventListener("submit",event=>{
     event.preventDefault();
-    const data=new FormData(deliveryForm);
+    const data=new FormData(document.getElementById("ezwayForm"));
     const delivery={};
-    ["recipientName","recipientPhone","postalCode","address","ezwayName","ezwayPhone"].forEach(name=>delivery[name]=String(data.get(name)||"").trim());
+    ["ezwayName","ezwayPhone"].forEach(name=>delivery[name]=String(data.get(name)||"").trim());
     if(updateMember(currentEmail,{delivery})){message("deliveryMessage","收件與 EZ WAY 資訊已儲存在此瀏覽器。","success");}
   });
 
   const session=localStorage.getItem(SESSION_KEY);
   if(session){showMember(session);}
 })();
-</script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010-compact"></script><script src="member-order-details.js?v=personal-payment-states-20261128-1"></script><script src="member-auth.js?v=fb01-20261206"></script><script src="site-header.js?v=20261105-account-cart"></script></body></html>
+</script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010-compact"></script><script src="member-order-details.js?v=personal-payment-states-20261128-1"></script><script src="member-auth.js?v=store-delivery-20261206"></script><script src="site-header.js?v=20261105-account-cart"></script></body></html>
