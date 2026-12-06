@@ -139,3 +139,43 @@
 #personalCards .personal-quote-costs .personal-quote-total{height:auto;align-self:stretch}
 
 .order-quantity-label{display:inline-flex;gap:6px;align-items:center;font-size:13px;margin:4px 0 4px 6px}.order-quantity-label input{box-sizing:border-box;width:76px;padding:7px 9px;border:1px solid var(--admin-line);border-radius:8px;background:#fffdf9;color:var(--admin-ink);font:inherit}
+
+/* Compact product-master editor; other admin forms keep their own spacing. */
+#masterForm{padding:16px;margin-bottom:14px}
+#masterForm .product-form-head{margin-bottom:12px;gap:12px}
+#masterForm .admin-eyebrow{margin:0 0 4px}
+#masterForm .product-form-grid{gap:10px 14px;align-items:start}
+#masterForm .product-form-grid>label{min-width:0;gap:4px;align-content:start}
+#masterForm .product-form-grid input:not([type=checkbox]),
+#masterForm .product-form-grid select{box-sizing:border-box;height:36px;padding:6px 10px;line-height:1.4}
+#masterForm .product-form-grid textarea{box-sizing:border-box;padding:8px 10px;line-height:1.5;min-height:76px;height:76px;resize:vertical}
+#masterForm input[type=file]{font-size:12px}
+#masterForm .product-cancel,#masterForm .admin-primary{min-height:36px;padding:7px 12px;line-height:1.4}
+#masterForm #masterExtractPanel{grid-column:auto;align-self:end;padding:0;border:0;background:transparent;border-radius:0}
+#masterForm #masterExtract{min-height:36px;padding:7px 12px;font-size:13px;line-height:1.4}
+#masterForm #masterExtractMessage:empty{display:none}
+#masterForm #masterExtractMessage{margin:6px 0 0;font-size:13px}
+#masterForm #masterExtractPanel:has(#masterExtractResult:not(:empty)),
+#masterForm #masterExtractPanel:has(#masterExtractMessage:not(:empty)){grid-column:1/-1;padding:10px;border:1px solid var(--admin-line);border-radius:8px;background:#faf7f2}
+#masterForm label:has(> #masterDescription){grid-column:span 3}
+#masterForm .product-preview{min-height:80px;max-width:180px;width:100%;align-self:start}
+#masterForm .product-preview img{height:100px}
+#masterForm #masterMerchandising{padding-top:10px}
+#masterForm #masterMerchandising fieldset{margin:8px 0;padding:8px 10px}
+#masterForm #masterMerchandising .master-merch-choices{gap:6px 10px}
+#masterForm .product-form-actions{margin-top:12px;gap:10px;flex-wrap:wrap}
+#masterForm #masterFormMessage:empty{display:none}
+@media(max-width:1180px){
+ #masterForm label:has(> #masterSourceUrl){grid-column:auto}
+ #masterForm #masterExtractPanel{grid-column:1/-1}
+ #masterForm label:has(> #masterDescription){grid-column:span 2}
+}
+@media(max-width:620px){
+ #masterForm{padding:12px}
+ #masterForm .product-form-grid{gap:10px}
+ #masterForm label:has(> #masterDescription){grid-column:auto}
+ #masterForm .product-form-grid input:not([type=checkbox]),
+ #masterForm .product-form-grid select{height:40px;font-size:16px}
+ #masterForm .product-form-grid textarea{font-size:16px}
+ #masterForm .product-cancel,#masterForm .admin-primary,#masterForm #masterExtract{min-height:40px}
+}
