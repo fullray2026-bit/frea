@@ -211,3 +211,11 @@
 
 #masterForm .master-detail-row{min-width:0;width:100%;box-sizing:border-box}
 #masterForm .master-detail-row>*{min-width:0;grid-column:auto}
+
+/* One horizontal row per option group, with scrolling on narrow screens. */
+#masterForm #masterMerchandising fieldset{min-width:0}
+#masterForm #masterMerchandising .master-merch-choices{display:flex;flex-wrap:nowrap;gap:8px 18px;overflow-x:auto;padding:3px 0 7px}
+#masterForm #masterMerchandising .master-merch-choices label{flex:0 0 auto;white-space:nowrap;min-height:28px}
+#masterForm .master-footer-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#masterForm .master-reload-note{display:block;margin-top:6px;font-size:12px}
+@media(max-width:620px){#masterForm #masterMerchandising .master-merch-choices label{min-height:40px}#masterForm .master-footer-actions button{font-size:13px;padding:7px 9px}}
