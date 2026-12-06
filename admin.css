@@ -179,3 +179,32 @@
  #masterForm .product-form-grid textarea{font-size:16px}
  #masterForm .product-cancel,#masterForm .admin-primary,#masterForm #masterExtract{min-height:40px}
 }
+
+/* Master field order: specification + weight; details share one desktop row. */
+#masterForm .product-form-grid{grid-template-columns:repeat(12,minmax(0,1fr))}
+#masterForm .product-form-grid>label{grid-column:span 3}
+#masterForm .product-form-grid>label:has(> #masterSourceUrl){grid-column:span 6}
+#masterForm #masterExtractPanel{grid-column:span 3}
+#masterForm #masterExtractPanel:has(#masterExtractResult:not(:empty)),
+#masterForm #masterExtractPanel:has(#masterExtractMessage:not(:empty)){grid-column:1/-1}
+#masterForm .product-form-grid>label:has(> #masterName){grid-column:span 4}
+#masterForm .product-form-grid>label:has(> #masterWeight){grid-column:span 2}
+#masterForm .master-detail-row{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1.5fr) 100px minmax(110px,1fr);gap:14px;align-items:start}
+#masterForm .master-detail-row>label,#masterForm .master-preview-field{grid-column:auto;min-width:0;display:grid;align-content:start;gap:4px;font-size:12px;color:var(--admin-muted)}
+#masterForm .master-detail-row .product-preview{box-sizing:border-box;min-height:76px;max-width:100%;height:76px}
+#masterForm .master-detail-row .product-preview img{height:74px}
+#masterForm .master-detail-row input[type=file]{height:auto;min-height:36px;max-width:100%}
+@media(max-width:1180px){
+ #masterForm .product-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #masterForm .product-form-grid>label,
+ #masterForm .product-form-grid>label:has(> #masterSourceUrl),
+ #masterForm .product-form-grid>label:has(> #masterName),
+ #masterForm .product-form-grid>label:has(> #masterWeight){grid-column:auto}
+ #masterForm #masterExtractPanel{grid-column:1/-1}
+ #masterForm .master-detail-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+ #masterForm .master-preview-field .product-preview{width:100px}
+}
+@media(max-width:620px){
+ #masterForm .product-form-grid,#masterForm .master-detail-row{grid-template-columns:minmax(0,1fr)}
+ #masterForm .master-detail-row{gap:10px}
+}
