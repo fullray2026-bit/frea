@@ -66,6 +66,18 @@ body:not(.fb-embedded){padding:20px}
 @media(max-width:1100px){.fb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){body:not(.fb-embedded){padding:12px}.fb-grid{grid-template-columns:minmax(0,1fr)}.fb-tabs{display:grid;grid-template-columns:1fr 1fr}.fb-tab{text-align:center;padding:8px}#fbApp input:not([type=checkbox]),#fbApp select,#fbApp textarea{font-size:16px}#fbApp .admin-card{padding:12px}.fb-review-filter{flex-wrap:wrap}}
 
+
+/* Compact member directory; identity verification behavior is unchanged. */
+.fb-members-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#fbApp .fb-members-heading h2{margin:0}
+#fbMemberList{display:grid;gap:8px}
+.fb-member-row{display:grid;grid-template-columns:minmax(150px,1.2fr) auto minmax(180px,1.4fr) minmax(170px,1fr) minmax(180px,1.2fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
+.fb-member-row>*{min-width:0;margin:0;overflow-wrap:anywhere}
+.fb-member-profile{display:grid;gap:4px}
+.fb-member-row .admin-primary{white-space:nowrap}
+#fbApp .fb-member-row textarea{min-height:36px;height:36px}
+@media(max-width:1100px){.fb-member-row{grid-template-columns:repeat(2,minmax(0,1fr))}.fb-member-profile{grid-column:1/-1}}
+@media(max-width:620px){.fb-member-row{grid-template-columns:minmax(0,1fr);gap:8px}.fb-member-profile{grid-column:auto}.fb-members-heading{justify-content:space-between}.fb-members-heading .fb-tab{margin:0}}
   </style>
 </head>
 <body class="admin-page">
@@ -132,7 +144,7 @@ body:not(.fb-embedded){padding:20px}
       <div id="snapshotList" class="admin-orders"></div>
     </section>
 
-    <section data-panel="members" hidden><div class="admin-card"><h2>社團會員管理</h2><p>會員註冊與 Facebook 帳號核實分開。請獨立確認帳號由該會員控制，不可只依自填連結或留言候選 ID 核准。未核實者不歸入正式預購。</p><button id="fbMemberRefresh" type="button" class="fb-tab">更新會員清單</button><p id="fbMemberStatus" role="status"></p><div id="fbMemberList"></div></div></section>
+    <section data-panel="members" hidden><div class="admin-card"><div class="fb-members-heading"><h2>社團會員管理</h2><button id="fbMemberRefresh" type="button" class="fb-tab">更新會員清單</button></div><p>會員註冊與 Facebook 帳號核實分開。請獨立確認帳號由該會員控制，不可只依自填連結或留言候選 ID 核准。未核實者不歸入正式預購。</p><p id="fbMemberStatus" role="status"></p><div id="fbMemberList"></div></div></section>
     <!-- 分頁 3：商業參數 -->
     <section data-panel="settings" hidden>
       <form id="settingsForm" class="admin-card">
@@ -170,11 +182,11 @@ body:not(.fb-embedded){padding:20px}
    const numbers=new Map((accounts||[]).map(x=>[x.user_id,x.member_number]));
    status.textContent="顯示 "+(b||[]).length+" 筆（最多500筆）。";
    for(const x of b||[]){
-    const row=el("article",undefined,"fb-review-row");row.append(el("h3",(numbers.get(x.user_id)||"未取得編號")+"｜"+(x.fb_display_name||"未填名稱")),el("p","狀態："+({pending:"待核實",verified:"已核實",revoked:"已撤銷"}[x.status]||x.status)),el("p","申報連結："+(x.claimed_profile_url||"未提供"),"fb-review-raw"));
-    if(x.claimed_profile_url&&/^https:\/\/(www\.|m\.)?facebook\.com\//i.test(x.claimed_profile_url)){const a=el("a","開啟申報 Facebook 檔案");a.href=x.claimed_profile_url;a.target="_blank";a.rel="noopener noreferrer";row.append(a)}
+    const row=el("article",undefined,"fb-member-row"),identity=el("div",undefined,"fb-member-identity"),profile=el("div",undefined,"fb-member-profile");identity.append(el("strong",(numbers.get(x.user_id)||"未取得編號")+"｜"+(x.fb_display_name||"未填名稱")));row.append(identity,el("span","狀態："+({pending:"待核實",verified:"已核實",revoked:"已撤銷"}[x.status]||x.status),"fb-member-status"),profile);profile.append(el("span","申報連結："+(x.claimed_profile_url||"未提供")));
+    if(x.claimed_profile_url&&/^https:\/\/(www\.|m\.)?facebook\.com\//i.test(x.claimed_profile_url)){const a=el("a","開啟申報 Facebook 檔案");a.href=x.claimed_profile_url;a.target="_blank";a.rel="noopener noreferrer";profile.append(a)}
     if(x.status==="verified")row.append(el("p","已核實帳號 ID："+x.fb_profile_key),el("p","核對依據："+(x.review_note||"未提供")));
     if(x.status==="pending"&&x.consent_at){
-      const key=el("input"),note=el("textarea"),btn=el("button","確認身分綁定","admin-primary");key.placeholder="已獨立核實的數字 Facebook ID";key.inputMode="numeric";note.placeholder="核對依據（必填）";note.maxLength=1000;btn.type="button";
+      const key=el("input"),note=el("textarea"),btn=el("button","確認身分綁定","admin-primary");key.setAttribute("aria-label","已獨立核實的數字 Facebook ID");note.setAttribute("aria-label","核對依據");note.rows=1;key.placeholder="已獨立核實的數字 Facebook ID";key.inputMode="numeric";note.placeholder="核對依據（必填）";note.maxLength=1000;btn.type="button";
       btn.onclick=async()=>{if(btn.disabled)return;if(!/^\d{5,30}$/.test(key.value.trim())||!note.value.trim()){status.textContent="請填寫數字帳號 ID 及核對依據。";return}if(!confirm("已確認會員本人控制此 Facebook 帳號？此操作將建立正式身分關聯。"))return;btn.disabled=true;try{const a=await client.auth.getUser();if(a.error||a.data.user?.app_metadata?.role!=="admin")throw Error("管理員權限失效");await checked(client.rpc("review_fb_member_binding",{p_id:x.id,p_key:key.value.trim(),p_note:note.value.trim()}),"保存身分核實");await loadFbMembers()}catch(e){status.textContent=e.message;btn.disabled=false}};
       row.append(key,note,btn);
     }list.append(row);
