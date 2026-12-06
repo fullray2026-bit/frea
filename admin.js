@@ -1220,7 +1220,7 @@
     if(current!==view&&!guarded&&window.FreaUnsaved&&!window.FreaUnsaved.confirm("切換頁面"))return false;
     if(view === "nora"){const frame=byId("adminNoraFrame");if(!frame.getAttribute("src"))frame.src="admin-nora.html?embedded=1&v=four-fixes-20261128-1";}
     if(view === "social"){const frame=byId("adminSocialFrame");if(!frame.getAttribute("src"))frame.src="admin-social.html?embedded=1&v=four-fixes-20261128-1";}
-    if(view === "fbGroup"){const frame=byId("adminFbGroupFrame");if(!frame.getAttribute("src"))frame.src="admin-fb-group.html?embedded=1";}
+    if(view === "fbGroup"){const frame=byId("adminFbGroupFrame");if(!frame.getAttribute("src"))frame.src="admin-fb-group.html?embedded=1&v=layout-20261206";}
     if (view === "costs" || view === "personal") refreshBankRate();
     document.querySelectorAll("[data-admin-panel]").forEach(panel => {
       panel.hidden = panel.dataset.adminPanel !== view;
@@ -1265,7 +1265,7 @@
       const active=document.querySelector("[data-admin-panel]:not([hidden])")?.dataset.adminPanel;
       if(!await loadData({deferStatus:true}))return;
       const merch=await window.FreaMerchandising?.refreshActive();if(merch===false)throw Error("分類／活動設定重讀失敗，請重試。");
-      const id=active==="social"?"adminSocialFrame":active==="nora"?"adminNoraFrame":null;
+      const id=active==="social"?"adminSocialFrame":active==="nora"?"adminNoraFrame":active==="fbGroup"?"adminFbGroupFrame":null;
       if(id){const frame=byId(id);if(!frame?.contentWindow?.FreaAdminFrame)throw Error("工作室尚未準備好，請稍後重新整理。");await frame.contentWindow.FreaAdminFrame.refresh();}
       showMessage("adminGlobalMessage","資料更新時間："+new Date().toLocaleTimeString("zh-TW",{timeZone:"Asia/Tokyo"}),"success");
     }catch(e){showMessage("adminGlobalMessage","重新整理未完成："+(e.message||"請稍後重試")+"；未更新成功時間。","error");}
