@@ -157,7 +157,7 @@
 #masterForm #masterExtractMessage{margin:6px 0 0;font-size:13px}
 #masterForm #masterExtractPanel:has(#masterExtractResult:not(:empty)),
 #masterForm #masterExtractPanel:has(#masterExtractMessage:not(:empty)){grid-column:1/-1;padding:10px;border:1px solid var(--admin-line);border-radius:8px;background:#faf7f2}
-#masterForm label:has(> #masterDescription){grid-column:span 3}
+
 #masterForm .product-preview{min-height:80px;max-width:180px;width:100%;align-self:start}
 #masterForm .product-preview img{height:100px}
 #masterForm #masterMerchandising{padding-top:10px}
@@ -168,12 +168,12 @@
 @media(max-width:1180px){
  #masterForm label:has(> #masterSourceUrl){grid-column:auto}
  #masterForm #masterExtractPanel{grid-column:1/-1}
- #masterForm label:has(> #masterDescription){grid-column:span 2}
+ 
 }
 @media(max-width:620px){
  #masterForm{padding:12px}
  #masterForm .product-form-grid{gap:10px}
- #masterForm label:has(> #masterDescription){grid-column:auto}
+ 
  #masterForm .product-form-grid input:not([type=checkbox]),
  #masterForm .product-form-grid select{height:40px;font-size:16px}
  #masterForm .product-form-grid textarea{font-size:16px}
@@ -208,3 +208,6 @@
  #masterForm .product-form-grid,#masterForm .master-detail-row{grid-template-columns:minmax(0,1fr)}
  #masterForm .master-detail-row{gap:10px}
 }
+
+#masterForm .master-detail-row{min-width:0;width:100%;box-sizing:border-box}
+#masterForm .master-detail-row>*{min-width:0;grid-column:auto}
