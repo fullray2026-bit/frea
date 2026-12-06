@@ -39,6 +39,33 @@
     .fb-agent-action input, .fb-agent-action select { display: block; max-width: 100%; }
     #fbAgentPanel button { margin: 4px 8px 4px 0; }
     #fbAgentPanel button:disabled { opacity: .5; cursor: default; }
+  
+/* Match the shared admin form and table treatment. */
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;padding:0;color:var(--admin-ink);font-size:13px;line-height:1.5}
+body:not(.fb-embedded){padding:20px}
+.fb-tabs{gap:8px;margin:0 0 12px;align-items:center}
+.fb-tab,.admin-primary{font-size:13px;line-height:1.4;min-height:36px;padding:8px 12px}
+.fb-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px;align-items:start}
+#fbApp label{min-width:0;font-size:12px;color:var(--admin-muted)}
+.fb-grid>label{display:grid;gap:5px}
+#fbApp input:not([type=checkbox]),#fbApp select,#fbApp textarea{width:100%;min-width:0;max-width:100%;border:1px solid var(--admin-line);border-radius:8px;background:#fff;color:var(--admin-ink);padding:7px 10px;font:inherit;font-size:13px;line-height:1.5}
+#fbApp input:not([type=checkbox]),#fbApp select{min-height:36px}
+#fbApp input[type=checkbox]{width:18px;height:18px;flex-shrink:0}
+#fbApp textarea{min-height:80px;resize:vertical}
+#fbApp select:disabled,#fbApp input:read-only{background:#f4f0ea;color:var(--admin-muted)}
+#fbApp .admin-card,#fbApp .admin-order{padding:16px;border-radius:12px}
+#fbApp h2{font-size:18px;margin:0 0 14px}
+#fbApp p{overflow-wrap:anywhere}
+#fbMsg{margin:0 0 10px}
+#fbMsg:empty{display:none}
+#fbApp .admin-table th,#fbApp .admin-table td{padding:10px 14px}
+#fbApp .admin-table{min-width:760px}
+#fbApp .admin-table td{overflow-wrap:anywhere}
+.fb-embedded #fbReload{display:none}
+@media(max-width:1100px){.fb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){body:not(.fb-embedded){padding:12px}.fb-grid{grid-template-columns:minmax(0,1fr)}.fb-tabs{display:grid;grid-template-columns:1fr 1fr}.fb-tab{text-align:center;padding:8px}#fbApp input:not([type=checkbox]),#fbApp select,#fbApp textarea{font-size:16px}#fbApp .admin-card{padding:12px}.fb-review-filter{flex-wrap:wrap}}
+
   </style>
 </head>
 <body class="admin-page">
@@ -126,6 +153,7 @@
 <script>
 (async function main(core){
  const byId=id=>document.getElementById(id),authMsg=byId("fbAuthMsg"),app=byId("fbApp");
+ document.body.classList.toggle("fb-embedded",new URLSearchParams(location.search).get("embedded")==="1"&&window.parent!==window);
  let client,adminId,campaigns=[],settings=null,busy=false,ready=false,reviews=[];
  function authError(t){authMsg.hidden=false;authMsg.textContent=t;app.hidden=true}
  function msg(t,cls=""){const el=byId("fbMsg");el.textContent=t;el.className="admin-message "+cls}
@@ -428,6 +456,7 @@
   const status=byId("cStatus");status.value="draft";status.disabled=true;byId("campaignForm").querySelector("h2").textContent="新增社團開團活動（草稿）";
   byId("settingsForm").prepend(el("p","結單日變更須另行核定生效規則；此版不直接覆蓋現行結單日。","admin-message"));byId("sCutoff").readOnly=true;
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("is-active",b===btn));document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==btn.dataset.tab)}));
+  window.FreaAdminFrame={refresh:async()=>{if(busy)throw Error("社團資料處理中，請稍後重試。");busy=true;controls();try{if(!await loadAll())throw Error("社團資料更新失敗");if(!document.querySelector('[data-panel="members"]').hidden)await loadFbMembers();}finally{busy=false;controls()}}};
   byId("fbReload").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await loadAll()}finally{busy=false;controls()}});
   byId("campaignForm").addEventListener("submit",e=>{e.preventDefault();write("建立活動",async()=>{
    if(!settings)throw Error("請先讀取商業參數");
