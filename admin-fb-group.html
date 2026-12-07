@@ -31,6 +31,24 @@
     .fb-decision button { margin: 4px 8px 8px 0; }
     .fb-decision button:disabled { opacity: .5; cursor: default; }
     .fb-decision details p { overflow-wrap: anywhere; }
+    .fb-review-comments{overflow-x:auto}
+    .fb-review-row.fb-compact-review{display:flex;align-items:center;gap:10px;min-width:max-content;padding:7px 10px;margin:5px 0}
+    .fb-compact-review>*{margin:0;flex-shrink:0}
+    .fb-compact-review .fb-review-main{display:flex;align-items:center;gap:7px;min-width:180px}
+    .fb-compact-review .fb-review-inline-text{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .fb-compact-review .fb-badge{margin-left:0}
+    .fb-compact-review .fb-decision{display:flex;align-items:center;gap:6px;border:0;padding:0;margin:0}
+    .fb-compact-review .fb-decision>p{margin:0;white-space:nowrap;font-size:12px}
+    .fb-compact-review .fb-decision label{margin:0}
+    #fbApp .fb-compact-review .fb-decision textarea{width:150px;min-height:34px;height:34px;resize:horizontal;margin:0;padding:5px 7px}
+    .fb-compact-review .fb-decision button{margin:0;white-space:nowrap;padding:6px 9px}
+    .fb-compact-review details{font-size:12px;max-width:340px}
+    .fb-compact-review details summary{white-space:nowrap;line-height:1.5}
+    .fb-compact-review details[open]{min-width:220px;white-space:normal}
+    .fb-compact-review details p{margin:4px 0}
+    .fb-summary-pending{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 0}
+    .fb-summary-pending p{margin:0}
+
     .fb-collection-summary { margin-top: 20px; padding: 16px; border: 1px solid var(--admin-line); border-radius: 8px; background: #fff; }
     .fb-collection-summary h4 { margin: 8px 0; }
     .fb-summary-pending { border-top: 1px solid var(--admin-line); padding-top: 8px; overflow-wrap: anywhere; }
@@ -244,7 +262,7 @@ body:not(.fb-embedded){padding:20px}
   const events=reviews.filter(r=>r.snapshot_id===snapshot.id&&r.comment_id===c.comment_id&&r.review_kind===kind),current=events[0];
   const panel=el("div",undefined,"fb-decision");
   panel.append(el("p",(kind==="duplicate"?"重複留言決定：":"編輯留言核對：")+(current?decisionLabel(current.decision):"待核對"),"fb-review-summary"));
-  const label=el("label","核對備註（選填，最多 1000 字）"),note=el("textarea");note.maxLength=1000;note.rows=2;label.append(note);panel.append(label);
+  const label=el("label"),note=el("textarea");note.maxLength=1000;note.rows=1;note.placeholder="核對備註（選填）";note.setAttribute("aria-label","核對備註（選填，最多 1000 字）");label.append(note);panel.append(label);
   for(const decision of kind==="duplicate"?["keep","exclude"]:["reviewed"]){
    const button=el("button",decisionLabel(decision),"fb-tab");button.type="button";button.dataset.reviewAction="true";
    button.dataset.currentDecision=String(current?.decision===decision);button.disabled=busy||!ready||current?.decision===decision;
@@ -444,20 +462,22 @@ body:not(.fb-embedded){padding:20px}
    list.replaceChildren();
    comments.forEach((c,i)=>{
     if(box.checked&&!edited(c)&&!duplicate(c))return;
-    const row=el("details",undefined,"fb-review-row");row.open=edited(c)||duplicate(c);
-    const summary=el("summary");summary.append(el("span","第 "+(i+1)+" 則 · "+String(c.fb_display_name||"未識別")));
+    const row=el("div",undefined,"fb-review-row fb-compact-review");
+    const summary=el("div",undefined,"fb-review-main");summary.append(el("span","第 "+(i+1)+" 則 · "+String(c.fb_display_name||"未識別")));
     if(edited(c))summary.append(el("span","已編輯","fb-badge warn"));
     if(duplicate(c))summary.append(el("span","疑似重複","fb-badge warn"));
     if(!edited(c)&&!duplicate(c))summary.append(el("span","無上述異常標記","fb-badge"));
-    row.append(summary,el("p",String(c.raw_text||""),"fb-review-raw"),el("p","留言 ID："+String(c.comment_id||"未提供")+" · 原始時間："+String(c.comment_time||"未提供"),"admin-order-meta"));
+    const inlineText=el("span",String(c.raw_text||""),"fb-review-inline-text");inlineText.title=String(c.raw_text||"");
+    const detail=el("details");detail.append(el("summary","留言詳情"),el("p",String(c.raw_text||""),"fb-review-raw"),el("p","留言 ID："+String(c.comment_id||"未提供")+" · 原始時間："+String(c.comment_time||"未提供"),"admin-order-meta"));
+    row.append(summary,inlineText,detail);
     for(const a of related(c)){
-     if(typeof a.detail==="string")row.append(el("p",a.detail,"fb-review-note"));
+     if(typeof a.detail==="string")detail.append(el("p",a.detail,"fb-review-note"));
      if(a.type==="same_author_same_text_distinct_ids"){
-      const ids=a.comment_ids.filter(id=>id!==c.comment_id);row.append(el("p","關聯留言 ID："+ids.join("、"),"admin-order-meta"));
-      for(const other of comments.filter(x=>ids.includes(x.comment_id)))row.append(el("p","對照："+String(other.fb_display_name||"未識別")+"："+String(other.raw_text||""),"fb-review-raw"));
+      const ids=a.comment_ids.filter(id=>id!==c.comment_id);detail.append(el("p","關聯留言 ID："+ids.join("、"),"admin-order-meta"));
+      for(const other of comments.filter(x=>ids.includes(x.comment_id)))detail.append(el("p","對照："+String(other.fb_display_name||"未識別")+"："+String(other.raw_text||""),"fb-review-raw"));
      }
     }
-    if(edited(c)&&!related(c).some(a=>a.type==="edited_comment"))row.append(el("p","此留言已編輯；快照僅保留擷取時內容，無法還原編輯前內容。","fb-review-note"));
+    if(edited(c)&&!related(c).some(a=>a.type==="edited_comment"))detail.append(el("p","此留言已編輯；快照僅保留擷取時內容，無法還原編輯前內容。","fb-review-note"));
     if(c.comment_id){if(duplicate(c))row.append(reviewControl(s,c,"duplicate"));if(edited(c))row.append(reviewControl(s,c,"edited"));}
     list.append(row);
    });
