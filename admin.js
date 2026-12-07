@@ -33,6 +33,7 @@
   let profiles = [];
   let memberAccounts = [];
   let membershipApplications = [];
+  let fbMemberBindings = [];
   let addresses = [];
   let ezwayProfiles = [];
   let orders = [];
@@ -143,7 +144,7 @@
     showMessage("adminGlobalMessage", "正在讀取最新資料…");
     let loadingTimeout;
     try {
-    const [profileResult, accountResult, applicationResult, addressResult, ezwayResult, orderResult, personalResult, productResult, masterResult, costResult, supplierResult, purchaseResult, categoryResult, categoryLinkResult] = await Promise.race([Promise.all([
+    const [profileResult, accountResult, applicationResult, addressResult, ezwayResult, orderResult, personalResult, productResult, masterResult, costResult, supplierResult, purchaseResult, categoryResult, categoryLinkResult, fbBindingResult] = await Promise.race([Promise.all([
       loadOverviewRows("profiles","id,email,full_name,phone,referrer,newsletter,created_at"),
       client.from("member_accounts").select("*").order("created_at", { ascending: false }),
       client.from("membership_applications").select("*").order("created_at", { ascending: false }),
@@ -157,11 +158,12 @@
       client.from("suppliers").select("*").order("name"),
       client.from("purchase_orders").select("*,suppliers(name),purchase_order_items(*,product_master(name,product_code,catalog_type,specification))").order("created_at", { ascending: false }),
       client.from("storefront_categories").select("*").order("sort_order"),
-      client.from("storefront_product_categories").select("master_id,category_id,is_primary")
+      client.from("storefront_product_categories").select("master_id,category_id,is_primary"),
+      loadOverviewRows("fb_group_bindings","id,user_id,status,created_at")
     ]), new Promise((_, reject) => {
       loadingTimeout = setTimeout(() => reject(new Error("資料讀取逾時，請按重新整理再試一次。")), 20000);
     })]);
-    const failed = [profileResult, accountResult, applicationResult, addressResult, ezwayResult, orderResult, personalResult, productResult, masterResult, costResult, supplierResult, purchaseResult, categoryResult, categoryLinkResult].find(result => result.error);
+    const failed = [profileResult, accountResult, applicationResult, addressResult, ezwayResult, orderResult, personalResult, productResult, masterResult, costResult, supplierResult, purchaseResult, categoryResult, categoryLinkResult, fbBindingResult].find(result => result.error);
     if (failed) {
       showMessage("adminGlobalMessage", failed.error.message || "資料讀取失敗。", "error");
       return false;
@@ -169,6 +171,7 @@
     profiles = profileResult.data || [];
     memberAccounts = accountResult.data || [];
     membershipApplications = applicationResult.data || [];
+    fbMemberBindings = fbBindingResult.data || [];
     addresses = addressResult.data || [];
     ezwayProfiles = ezwayResult.data || [];
     orders = orderResult.data || [];
@@ -1013,19 +1016,27 @@
   byId("overviewDownload").addEventListener("click",downloadOverview);
   byId("overviewClear").addEventListener("click",()=>{byId("overviewStart").value="";byId("overviewEnd").value="";renderOverviewPreview();});
 
+  function memberReview(account,application){
+    if(account.member_type==="FB01"){
+      const bindings=fbMemberBindings.filter(b=>b.user_id===account.user_id);
+      const active=bindings.find(b=>b.status==="verified"||b.status==="pending");
+      return active?.status==="verified"?"approved":active?.status==="pending"?"submitted":bindings.some(b=>b.status==="revoked")?"rejected":"draft";
+    }
+    return application.status||account.review_status;
+  }
   function filteredMembers() {
-    const term=byId("memberSearch").value.trim().toLowerCase(),status=byId("memberStatusFilter").value;
+    const term=byId("memberSearch").value.trim().toLowerCase(),status=byId("memberStatusFilter").value,type=byId("memberTypeFilter")?.value||"";
     return profiles.filter(p=>{
       const a=memberAccounts.find(x=>x.user_id===p.id)||{},app=membershipApplications.find(x=>x.user_id===p.id)||{};
-      const review=app.status||a.review_status;
-      return [p.full_name,p.email,p.phone,p.referrer,a.member_number].some(v=>String(v||"").toLowerCase().includes(term))&&(!status||(status==="pending"?["draft","submitted","under_review","changes_requested"].includes(review):review===status));
+      const review=memberReview(a,app);
+      return [p.full_name,p.email,p.phone,p.referrer,a.member_number].some(v=>String(v||"").toLowerCase().includes(term))&&(!type||a.member_type===type)&&(!status||(status==="pending"?["draft","submitted","under_review","changes_requested"].includes(review):review===status));
     }).sort((p,q)=>{const a=memberAccounts.find(x=>x.user_id===p.id)||{},b=memberAccounts.find(x=>x.user_id===q.id)||{};return (a.member_type||"Z").localeCompare(b.member_type||"Z")||(a.member_number||"").localeCompare(b.member_number||"",undefined,{numeric:true});});
   }
   function downloadMembers(){
     const labels={not_required:"不需審核",draft:"資料未完成",submitted:"待審核",under_review:"審核中",approved:"已通過",changes_requested:"待補件",rejected:"未通過"};
     const rows=[["會員編號","會員類別","姓名","Email","手機","推薦人","審核狀態","收件人","收件人手機","郵遞區號","地址","EZ WAY 姓名","EZ WAY 手機","註冊時間"],...filteredMembers().map(p=>{
       const a=memberAccounts.find(x=>x.user_id===p.id)||{},app=membershipApplications.find(x=>x.user_id===p.id)||{},d=addresses.find(x=>x.user_id===p.id)||{},z=ezwayProfiles.find(x=>x.user_id===p.id)||{};
-      return [a.member_number,a.member_type,p.full_name,p.email,p.phone,p.referrer,labels[app.status||a.review_status]||"",d.recipient_name,d.recipient_phone,d.postal_code,d.address,z.real_name,z.mobile,formatDate(p.created_at)];
+      return [a.member_number,a.member_type,p.full_name,p.email,p.phone,p.referrer,labels[memberReview(a,app)]||"",d.recipient_name,d.recipient_phone,d.postal_code,d.address,z.real_name,z.mobile,formatDate(p.created_at)];
     })];
     const cell=v=>{let t=String(v??"");if(/^[=+@\-\t\r\n]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"';};
     const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
@@ -1033,6 +1044,7 @@
   }
   byId("memberDownload").addEventListener("click",downloadMembers);
   byId("memberStatusFilter").addEventListener("change",renderMembers);
+  byId("memberTypeFilter")?.addEventListener("change",renderMembers);
   function renderMembers() {
     const filtered=filteredMembers();
     byId("memberCount").textContent = "共 " + filtered.length + " 位";
@@ -1054,12 +1066,12 @@
         escapeHtml(ezway.mobile || "尚未填寫") + '</small></details>';
 
       const application = membershipApplications.find(item => item.user_id === profile.id) || {};
-      const typeLabels={A01:"fréa 內部專用",B01:"企業會員",C01:"團購主／部落客",D01:"一般會員"};
+      const typeLabels={A01:"fréa 內部專用",B01:"企業會員",C01:"團購主／部落客",D01:"一般會員",FB01:"FB社團+1會員"};
       const reviewLabels={not_required:"不需審核",draft:"資料未完成",submitted:"待審核",under_review:"審核中",approved:"已通過",changes_requested:"待補件",rejected:"未通過"};
-      const applicationDetail=account.member_type==="B01"?[application.company_name,application.tax_id,application.representative_name].filter(Boolean).join("／"):account.member_type==="C01"?application.community_links:"—";
+      const applicationDetail=account.member_type==="B01"?[application.company_name,application.tax_id,application.representative_name].filter(Boolean).join("／"):account.member_type==="C01"?application.community_links:account.member_type==="FB01"?"Facebook 身分審核請至社團喊單管理 → 社團會員管理":"—";
       return "<tr><td><strong>" + escapeHtml(profile.full_name || "未填姓名") +
         "</strong><small>" + escapeHtml(profile.email || "—") + "</small>" + deliveryDetail + "</td><td><strong>"+escapeHtml(account.member_number||"—")+"</strong><small>"+escapeHtml(typeLabels[account.member_type]?account.member_type+"｜"+typeLabels[account.member_type]:"—")+"</small></td><td>" +
-        escapeHtml(profile.phone || "—") + "<small>推薦人："+escapeHtml(profile.referrer || "—")+"</small></td><td><strong>"+escapeHtml(reviewLabels[application.status||account.review_status]||"—")+"</strong><small>"+escapeHtml(applicationDetail||"—")+"</small>"+(application.proof_path?'<button class="member-proof" type="button" data-proof-path="'+escapeHtml(application.proof_path)+'">查看證明</button>':"")+"</td><td><div class=\"member-admin-controls\"><select data-member-type=\""+escapeHtml(profile.id)+"\"><option value=\"A01\""+(account.member_type==="A01"?" selected":"")+">A01｜fréa 內部專用</option><option value=\"B01\""+(account.member_type==="B01"?" selected":"")+">B01｜企業會員</option><option value=\"C01\""+(account.member_type==="C01"?" selected":"")+">C01｜團購主／部落客</option><option value=\"D01\""+(account.member_type==="D01"?" selected":"")+">D01｜一般會員</option></select>"+(["B01","C01"].includes(account.member_type)?'<select data-review-status="'+escapeHtml(profile.id)+'"><option value="submitted">待審核</option><option value="under_review"'+(application.status==="under_review"?" selected":"")+'>審核中</option><option value="approved"'+(application.status==="approved"?" selected":"")+'>通過</option><option value="changes_requested"'+(application.status==="changes_requested"?" selected":"")+'>補件</option><option value="rejected"'+(application.status==="rejected"?" selected":"")+'>拒絕</option></select>':"")+'<button type="button" data-save-member="'+escapeHtml(profile.id)+'">儲存</button></div></td><td>' +
+        escapeHtml(profile.phone || "—") + "<small>推薦人："+escapeHtml(profile.referrer || "—")+"</small></td><td><strong>"+escapeHtml(reviewLabels[memberReview(account,application)]||"—")+"</strong><small>"+escapeHtml(applicationDetail||"—")+"</small>"+(application.proof_path?'<button class="member-proof" type="button" data-proof-path="'+escapeHtml(application.proof_path)+'">查看證明</button>':"")+"</td><td><div class=\"member-admin-controls\"><select data-member-type=\""+escapeHtml(profile.id)+"\"><option value=\"A01\""+(account.member_type==="A01"?" selected":"")+">A01｜fréa 內部專用</option><option value=\"B01\""+(account.member_type==="B01"?" selected":"")+">B01｜企業會員</option><option value=\"C01\""+(account.member_type==="C01"?" selected":"")+">C01｜團購主／部落客</option><option value=\"D01\""+(account.member_type==="D01"?" selected":"")+">D01｜一般會員</option><option value=\"FB01\""+(account.member_type==="FB01"?" selected":"")+">FB01｜FB社團+1會員</option></select>"+(["B01","C01"].includes(account.member_type)?'<select data-review-status="'+escapeHtml(profile.id)+'"><option value="submitted">待審核</option><option value="under_review"'+(application.status==="under_review"?" selected":"")+'>審核中</option><option value="approved"'+(application.status==="approved"?" selected":"")+'>通過</option><option value="changes_requested"'+(application.status==="changes_requested"?" selected":"")+'>補件</option><option value="rejected"'+(application.status==="rejected"?" selected":"")+'>拒絕</option></select>':"")+'<button type="button" data-save-member="'+escapeHtml(profile.id)+'">儲存</button></div></td><td>' +
         escapeHtml(formatDate(profile.created_at)) + "</td></tr>";
     }).join("");
   }
@@ -1067,6 +1079,12 @@
   async function saveMemberClassification(userId){
     const account=memberAccounts.find(x=>x.user_id===userId); if(!account)return;
     const memberType=document.querySelector('[data-member-type="'+CSS.escape(userId)+'"]').value;
+    if(memberType!==account.member_type&&(memberType==="FB01"||account.member_type==="FB01")){
+      const select=document.querySelector('[data-member-type="'+CSS.escape(userId)+'"]');
+      if(select)select.value=account.member_type;
+      return showMessage("adminGlobalMessage","FB01 為社團註冊來源，請在社團會員管理核實 Facebook 身分；不可在此改變 FB01 類別或重新核發編號。","error");
+    }
+    if(memberType===account.member_type&&memberType==="FB01")return showMessage("adminGlobalMessage","FB01 會員類別已正確，請至社團會員管理審核 Facebook 身分。","success");
     const typeResult=await client.from("member_accounts").update({member_type:memberType,updated_at:new Date().toISOString()}).eq("user_id",userId);
     if(typeResult.error)return showMessage("adminGlobalMessage",typeResult.error.message,"error");
     let application=membershipApplications.find(x=>x.user_id===userId);
