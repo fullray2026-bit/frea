@@ -336,6 +336,13 @@ body:not(.fb-embedded){padding:20px}
   for(const v of variants)for(const key of ["original","included","excluded","pending"])if(!Number.isSafeInteger(totals[v][key]))return {error:"數量合計超出安全計算範圍，請人工核對。"};
   return {variants,totals,rows,pending,includedCount:rows.filter(r=>r.state==="included").length,excludedCount:rows.filter(r=>r.state==="excluded").length};
  }
+ function buildMemberMatch(snapshot,reviewRows,bindings,accounts,campaign){
+ const p=snapshot.raw_payload||{},byKey=new Map(),numbers=new Map(accounts.map(a=>[a.user_id,a.member_number]));const keyOf=v=>String(v||"").match(/^(?:fb_uid_)?(\d{5,30})$/)?.[1]||"";
+ for(const b of bindings){const k=keyOf(b.fb_profile_key);if(k&&b.status==="verified"){if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(b)}}
+ const sourceMismatch=!!(p.source_campaign_code&&p.source_campaign_code!==campaign?.campaign_code)||!!(p.fb_group_id&&p.fb_group_id!==campaign?.fb_group_id)||!!(p.fb_post_id&&p.fb_post_id!==campaign?.fb_post_id);
+ const sourceConfirmed=!!campaign&&p.fb_group_id===campaign.fb_group_id&&p.fb_post_id===campaign.fb_post_id&&!sourceMismatch;
+ const out=new Map();for(const row of reviewRows){if(row.state==="excluded")continue;const c=row.comment||{},key=keyOf(c.fb_profile_key),matches=byKey.get(key)||[];const member=matches.length===1?matches[0]:null,number=member?numbers.get(member.user_id):null;const label=String(c.fb_display_name||"未識別");const status=!key?"缺少數字 ID":matches.length>1?"帳號關聯衝突":!number?"尚未配對":p.comment_mapping_verified!==true?"候選 ID 相符，留言身分待核對":"已核實會員 ID 相符";const groupKey=JSON.stringify([key||"missing:"+row.index,number||"",status]);if(!out.has(groupKey))out.set(groupKey,{number:number||"",name:label,status,variants:new Map(),included:0,pending:0});const x=out.get(groupKey);for(const item of row.items||[]){const v=Array.isArray(item)?item[0]:item.variant,q=Array.isArray(item)?item[1]:item.quantity;if(!Number.isSafeInteger(q)||q<=0)continue;const sum=(x.variants.get(v)||0)+q;if(!Number.isSafeInteger(sum))return {error:"數量超出安全計算範圍"};x.variants.set(v,sum);if(row.state==="included")x.included+=q;else x.pending+=q;if(!Number.isSafeInteger(x.included)||!Number.isSafeInteger(x.pending))return {error:"數量超出安全計算範圍"}}}return {rows:[...out.values()],sourceMismatch,sourceConfirmed};
+}
  function renderReviewedSummary(s){
   const result=calculateReviewedSummary(s,reviews),section=el("section",undefined,"fb-collection-summary");
   const heading=el("div",undefined,"fb-summary-heading");heading.append(el("h4","核對後收單彙總（本快照）"));section.append(heading);
@@ -471,6 +478,34 @@ body:not(.fb-embedded){padding:20px}
   const raw=el("details");raw.append(el("summary","查看原始選取文字"),el("pre",p.raw_selection_text,"fb-review-raw"));section.append(raw);
   return section;
  }
+ let matchBindings=[],matchAccounts=[],matchLoadError="";
+ async function loadMatchMembers(){
+  matchBindings=[];matchAccounts=[];matchLoadError="";
+  try{
+   for(let offset=0;;offset+=500){const page=await checked(client.from("fb_group_bindings").select("user_id,fb_profile_key,status").eq("status","verified").order("id").range(offset,offset+499),"已核實會員讀取");matchBindings.push(...(page||[]));if(!page||page.length<500)break}
+   const ids=[...new Set(matchBindings.map(b=>b.user_id))];
+   for(let i=0;i<ids.length;i+=100){const page=await checked(client.from("member_accounts").select("user_id,member_number").in("user_id",ids.slice(i,i+100)),"會員編號讀取");matchAccounts.push(...(page||[]))}
+  }catch(e){matchBindings=[];matchAccounts=[];matchLoadError=e.message||"會員配對資料讀取失敗"}
+ }
+ function renderMemberMatch(s){
+  const section=el("section",undefined,"fb-collection-summary");section.append(el("h4","會員配對結果（唯讀預覽）"));
+  if(matchLoadError){section.append(el("p",matchLoadError,"fb-review-note"));return section}
+  const p=s.raw_payload||{},manual=p.import_method==="manual_selection_v102";
+  let rows;
+  if(manual){rows=core.draftTotals(p.comments||[]).rows.map((r,i)=>({index:i+1,comment:r.comment,state:"pending",items:r.items||[]}))}
+  else{const reviewed=calculateReviewedSummary(s,reviews);if(reviewed.error){section.append(el("p",reviewed.error,"fb-review-note"));return section}rows=reviewed.rows}
+  const campaign=campaigns.find(c=>c.id===s.campaign_id),result=buildMemberMatch(s,rows,matchBindings,matchAccounts,campaign);
+  if(result.error){section.append(el("p",result.error,"fb-review-note"));return section}
+  if(result.sourceMismatch)section.append(el("p","活動／貼文來源不一致，禁止轉入預購。","fb-review-note"));
+  else if(!result.sourceConfirmed)section.append(el("p","來源尚未完整核對，禁止轉入預購。","fb-review-note"));
+  if(manual)section.append(el("p","手動匯入的原始留言尚待核對，所有數量僅為候選。","admin-order-meta"));
+  const table=el("table",undefined,"admin-table"),head=el("thead"),hr=el("tr"),body=el("tbody");
+  for(const label of ["fréa 會員","Facebook 名稱","規格數量（含待核對）","數量已核對","待核對數量","配對狀態"])hr.append(el("th",label));head.append(hr);table.append(head);
+  for(const x of result.rows){const tr=el("tr");for(const value of [x.number||"尚未配對",x.name,[...x.variants].map(([v,q])=>v+" × "+q).join("、")||"無法解析",x.included,x.pending,x.status])tr.append(el("td",value));body.append(tr)}
+  table.append(body);const scroll=el("div",undefined,"admin-table-wrap");scroll.append(table);section.append(scroll);
+  if(!result.rows.length)section.append(el("p","沒有可配對的留言。"));
+  section.append(el("p","僅依數字 ID 比對已核實會員，不依姓名認定。配對不代表留言身分、來源完整性或預購已確認；本階段不建立預購或訂單。","admin-order-meta"));return section;
+ }
  function renderSnapshotComments(s){
   const p=s.raw_payload||{},comments=Array.isArray(p.comments)?p.comments.filter(c=>c&&typeof c==="object"):[],notes=Array.isArray(p.anomalies)?p.anomalies.filter(a=>a&&typeof a==="object"):[];
   const related=c=>notes.filter(a=>Array.isArray(a.comment_ids)&&c.comment_id&&a.comment_ids.includes(c.comment_id));
@@ -513,6 +548,7 @@ body:not(.fb-embedded){padding:20px}
   if(general.length){const d=el("details");d.append(el("summary","其他待核對事項（"+general.length+"）"));for(const a of general)if(typeof a.detail==="string")d.append(el("p",a.detail));wrap.append(d)}
   if(p.import_method==="manual_selection_v102")wrap.append(manualSummary(p));
   else if(s.fb_group_campaigns?.campaign_code==="FRG-TEST-002")wrap.append(renderReviewedSummary(s));
+  wrap.append(renderMemberMatch(s));
   return wrap;
  }
  async function loadAll(){
@@ -523,7 +559,7 @@ body:not(.fb-embedded){padding:20px}
     checked(client.from("fb_group_comment_snapshots").select("id,campaign_id,created_at,total_comments_seen,is_complete,raw_payload,fb_group_campaigns(campaign_code,title)").order("created_at",{ascending:false}).limit(20),"留言快照讀取"),
     checked(client.from("fb_group_settings").select("id,fb_group_id,cutoff_day,free_shipping_threshold_twd,shipping_fee_twd,updated_at").eq("id",true).maybeSingle(),"商業參數讀取")]);
    reviews=await loadReviews(ss||[]);
-   campaigns=cs||[];settings=st;render();
+   campaigns=cs||[];settings=st;await loadMatchMembers();render();
    const list=byId("snapshotList");list.replaceChildren();if(!(ss||[]).length)list.append(el("p","尚無同步紀錄","admin-empty"));
    for(const s of ss||[]){const a=el("article",undefined,"admin-order");a.append(el("h3",(s.fb_group_campaigns?.campaign_code||"")+"｜"+(s.fb_group_campaigns?.title||"未知活動")),el("p","同步時間（台灣）："+date(s.created_at)+" · "+s.total_comments_seen+" 筆留言","admin-order-meta"),el("p",s.is_complete?"既有紀錄標示完整；仍須核對":"待核對來源完整性；未建立訂單","fb-badge warn"));a.append(renderSnapshotComments(s));list.append(a)}
    ready=!!settings;msg(ready?"資料已更新（台灣時間）："+date(new Date().toISOString()):"缺少商業參數；請先核對資料庫設定。",ready?"success":"error");return ready;
