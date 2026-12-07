@@ -74,6 +74,7 @@ body:not(.fb-embedded){padding:20px}
 .fb-member-row{display:grid;grid-template-columns:minmax(150px,1.2fr) auto minmax(180px,1.4fr) minmax(170px,1fr) minmax(180px,1.2fr) auto;gap:12px;align-items:center;padding:12px;border:1px solid var(--admin-line);border-radius:8px}
 .fb-member-row>*{min-width:0;margin:0;overflow-wrap:anywhere}
 .fb-member-profile{display:grid;gap:4px}
+.fb-member-review-fields{display:grid;gap:5px;min-width:0}.fb-member-review-fields select,.fb-member-review-fields input,.fb-member-review-fields textarea{width:100%;min-width:0}.fb-member-review-fields small{font-size:11px;color:var(--admin-muted,#75695c)}
 .fb-member-row .admin-primary{white-space:nowrap}
 #fbApp .fb-member-row textarea{min-height:36px;height:36px}
 @media(max-width:1100px){.fb-member-row{grid-template-columns:repeat(2,minmax(0,1fr))}.fb-member-profile{grid-column:1/-1}}
@@ -174,21 +175,54 @@ body:not(.fb-embedded){padding:20px}
  const date=v=>v?new Date(v).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"尚未同步";
  function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
  function controls(){document.querySelectorAll("#fbApp form button[type=submit], #fbApp [data-review-action]").forEach(x=>x.disabled=busy||!ready||x.dataset.currentDecision==="true");byId("fbReload").disabled=busy}
+ function fbIdentityCandidates(snapshots,name,claimed){
+  const normalize=v=>String(v||"").trim().normalize("NFKC").toLowerCase().replace(/\s+/g," ");
+  const target=normalize(name),out=new Map();
+  let claimedId="";
+  try{const u=new URL(claimed);if(u.protocol==="https:"&&["facebook.com","www.facebook.com","m.facebook.com"].includes(u.hostname)){const p=u.pathname.match(/^\/(\d{5,30})\/?$/);const v=u.pathname==="/profile.php"?u.searchParams.get("id"):p?.[1];if(/^\d{5,30}$/.test(v||""))claimedId=v}}catch{}
+  function add(id,n,source){
+   const m=String(id||"").match(/^(?:fb_uid_)?(\d{5,30})$/);if(!m||!target||normalize(n)!==target)return;
+   if(!out.has(m[1]))out.set(m[1],{id:m[1],sources:new Set()});out.get(m[1]).sources.add(source);
+  }
+  for(const snap of snapshots||[]){
+   const p=snap.raw_payload||{},source=snap.fb_group_campaigns?.campaign_code||"既有快照";
+   for(const c of Array.isArray(p.profile_candidates)?p.profile_candidates:[])add(c?.id,c?.name,source);
+   for(const c of Array.isArray(p.comments)?p.comments:[])add(c?.fb_profile_key,c?.fb_display_name,source);
+  }
+  if(claimedId){if(!out.has(claimedId))out.set(claimedId,{id:claimedId,sources:new Set()});out.get(claimedId).sources.add("本人申報連結（未核實）")}
+  return [...out.values()].map(x=>({id:x.id,sources:[...x.sources]}));
+ }
  async function loadFbMembers(){
   const list=byId("fbMemberList"),status=byId("fbMemberStatus"),refresh=byId("fbMemberRefresh");refresh.disabled=true;status.textContent="讀取中…";list.replaceChildren();
   try{
    const b=await checked(client.from("fb_group_bindings").select("id,user_id,fb_display_name,claimed_profile_url,fb_profile_key,status,consent_at,verified_at,review_note").order("created_at",{ascending:false}).limit(500),"社團會員讀取");
    const ids=[...new Set((b||[]).map(x=>x.user_id))];const accounts=ids.length?await checked(client.from("member_accounts").select("user_id,member_number").in("user_id",ids),"會員編號讀取"):[];
    const numbers=new Map((accounts||[]).map(x=>[x.user_id,x.member_number]));
-   status.textContent="顯示 "+(b||[]).length+" 筆（最多500筆）。";
+   let snapshots=[],candidateError=false;
+   try{snapshots=await checked(client.from("fb_group_comment_snapshots").select("id,raw_payload,fb_group_campaigns(campaign_code)").order("created_at",{ascending:false}).limit(100),"留言候選資料讀取")||[]}catch(e){candidateError=true;}
+   status.textContent="顯示 "+(b||[]).length+" 筆（最多500筆）。"+(candidateError?" 候選資料讀取失敗，仍可手動輸入。":" 候選來源：最近100份已匯入快照。");
    for(const x of b||[]){
     const row=el("article",undefined,"fb-member-row"),identity=el("div",undefined,"fb-member-identity"),profile=el("div",undefined,"fb-member-profile");identity.append(el("strong",(numbers.get(x.user_id)||"未取得編號")+"｜"+(x.fb_display_name||"未填名稱")));row.append(identity,el("span","狀態："+({pending:"待核實",verified:"已核實",revoked:"已撤銷"}[x.status]||x.status),"fb-member-status"),profile);profile.append(el("span","申報連結："+(x.claimed_profile_url||"未提供")));
     if(x.claimed_profile_url&&/^https:\/\/(www\.|m\.)?facebook\.com\//i.test(x.claimed_profile_url)){const a=el("a","開啟申報 Facebook 檔案");a.href=x.claimed_profile_url;a.target="_blank";a.rel="noopener noreferrer";profile.append(a)}
     if(x.status==="verified")row.append(el("p","已核實帳號 ID："+x.fb_profile_key),el("p","核對依據："+(x.review_note||"未提供")));
     if(x.status==="pending"&&x.consent_at){
-      const key=el("input"),note=el("textarea"),btn=el("button","確認身分綁定","admin-primary");key.setAttribute("aria-label","已獨立核實的數字 Facebook ID");note.setAttribute("aria-label","核對依據");note.rows=1;key.placeholder="已獨立核實的數字 Facebook ID";key.inputMode="numeric";note.placeholder="核對依據（必填）";note.maxLength=1000;btn.type="button";
-      btn.onclick=async()=>{if(btn.disabled)return;if(!/^\d{5,30}$/.test(key.value.trim())||!note.value.trim()){status.textContent="請填寫數字帳號 ID 及核對依據。";return}if(!confirm("已確認會員本人控制此 Facebook 帳號？此操作將建立正式身分關聯。"))return;btn.disabled=true;try{const a=await client.auth.getUser();if(a.error||a.data.user?.app_metadata?.role!=="admin")throw Error("管理員權限失效");await checked(client.rpc("review_fb_member_binding",{p_id:x.id,p_key:key.value.trim(),p_note:note.value.trim()}),"保存身分核實");await loadFbMembers()}catch(e){status.textContent=e.message;btn.disabled=false}};
-      row.append(key,note,btn);
+      const pick=el("select"),key=el("input"),method=el("select"),note=el("textarea"),btn=el("button","確認身分綁定","admin-primary");
+      const idBox=el("div",undefined,"fb-member-review-fields"),reasonBox=el("div",undefined,"fb-member-review-fields");
+      function option(select,value,label){const o=el("option",label);o.value=value;select.append(o)}
+      const choices=fbIdentityCandidates(snapshots,x.fb_display_name,x.claimed_profile_url);
+      pick.setAttribute("aria-label","Facebook 帳號 ID 候選");option(pick,"","請選擇帳號 ID（未核實）");
+      for(const c of choices){const source=c.sources.slice(0,3).join("、");option(pick,c.id,c.id+"｜"+source)}
+      option(pick,"manual","手動輸入其他數字 ID");
+      key.setAttribute("aria-label","手動輸入已核實的 Facebook 數字 ID");key.placeholder="輸入 Facebook 數字 ID";key.inputMode="numeric";key.hidden=true;
+      pick.onchange=()=>{key.hidden=pick.value!=="manual";if(!key.hidden)key.focus()};
+      idBox.append(pick,key,el("small",choices.length?"候選不代表已核實，請獨立確認。":"目前沒有相符候選，請手動輸入。"));
+      method.setAttribute("aria-label","核對依據");option(method,"","請選擇核對方式");
+      option(method,"已與會員本人確認","已與會員本人確認");option(method,"已核實既有客戶帳號","已核實既有客戶帳號");option(method,"其他方式核實","其他方式核實");
+      note.setAttribute("aria-label","補充備註");note.rows=1;note.placeholder="補充備註（選填）";note.maxLength=900;btn.type="button";
+      method.onchange=()=>{note.placeholder=method.value==="其他方式核實"?"請說明核對方式（必填）":"補充備註（選填）"};
+      reasonBox.append(method,note);
+      btn.onclick=async()=>{if(btn.disabled)return;const id=(pick.value==="manual"?key.value:pick.value).trim(),detail=note.value.trim(),reason=method.value;if(!/^\d{5,30}$/.test(id)||!reason||(reason==="其他方式核實"&&!detail)){status.textContent="請選擇或輸入數字帳號 ID，並選擇核對方式；其他方式須補充說明。";return}if(!confirm("已獨立確認會員本人控制 Facebook 帳號 "+id+"？此操作將建立正式身分關聯。"))return;btn.disabled=true;try{const a=await client.auth.getUser();if(a.error||a.data.user?.app_metadata?.role!=="admin")throw Error("管理員權限失效");await checked(client.rpc("review_fb_member_binding",{p_id:x.id,p_key:id,p_note:reason+(detail?"｜"+detail:"")}),"保存身分核實");await loadFbMembers()}catch(e){status.textContent=e.message;btn.disabled=false}};
+      row.append(idBox,reasonBox,btn);
     }list.append(row);
    }
   }catch(e){status.textContent=e.message}finally{refresh.disabled=false}
