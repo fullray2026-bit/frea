@@ -51,6 +51,23 @@
 
     .fb-collection-summary { margin-top: 20px; padding: 16px; border: 1px solid var(--admin-line); border-radius: 8px; background: #fff; }
     .fb-collection-summary h4 { margin: 8px 0; }
+    .fb-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+    .fb-summary-heading h4{margin:0!important}
+    .fb-summary-state{font-size:12px;color:#426749}
+    .fb-summary-state.warn{color:#a33f35}
+    .fb-summary-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:12px 0}
+    .fb-summary-tile{background:#f7f4ee;border-radius:7px;text-align:center;padding:10px 8px;min-width:0}
+    .fb-summary-tile.total{background:#493b32;color:#fff}
+    .fb-summary-variant{font-size:13px;display:block}
+    .fb-summary-value{display:flex;align-items:baseline;justify-content:center;gap:4px}
+    .fb-summary-value strong{font-size:25px;font-variant-numeric:tabular-nums;line-height:1.3}
+    .fb-summary-value small{font-size:12px;color:inherit;opacity:.8}
+    .fb-summary-counts{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:8px 0}
+    .fb-summary-details{margin-top:10px}
+    .fb-summary-details summary{cursor:pointer;color:#75695c;font-size:13px}
+    .fb-summary-details .admin-table-wrap{margin-top:8px;overflow-x:auto}
+    @media(max-width:620px){.fb-summary-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
     .fb-summary-pending { border-top: 1px solid var(--admin-line); padding-top: 8px; overflow-wrap: anywhere; }
     .fb-agent-action { padding: 14px; border: 1px solid var(--admin-line); margin: 12px 0; border-radius: 8px; }
     .fb-agent-action label { display: block; margin: 8px 0; }
@@ -321,23 +338,31 @@ body:not(.fb-embedded){padding:20px}
  }
  function renderReviewedSummary(s){
   const result=calculateReviewedSummary(s,reviews),section=el("section",undefined,"fb-collection-summary");
-  section.append(el("h4","核對後收單彙總（本快照）"));
-  section.append(el("p","採用每則留言最新核對決定，不累加歷史快照。無上述異常直接納入；有疑似重複須保留，有編輯須已核對；排除不計入。此為數量試算，尚未建立正式訂單或發送通知。","admin-order-meta"));
+  const heading=el("div",undefined,"fb-summary-heading");heading.append(el("h4","核對後收單彙總（本快照）"));section.append(heading);
   if(result.error){section.append(el("p",result.error,"fb-review-note"));return section}
   const table=el("table",undefined,"admin-table"),head=el("thead"),hr=el("tr");
   for(const title of ["規格","原始數量","排除數量","待核對數量","核對後納入數量"])hr.append(el("th",title));head.append(hr);table.append(head);
   const body=el("tbody"),sum={original:0,excluded:0,pending:0,included:0};
   for(const variant of result.variants){const row=el("tr"),t=result.totals[variant];row.append(el("th",variant));for(const k of ["original","excluded","pending","included"]){row.append(el("td",t[k]));sum[k]+=t[k]}body.append(row)}
   const total=el("tr");total.append(el("th","合計"));for(const k of ["original","excluded","pending","included"])total.append(el("td",sum[k]));body.append(total);table.append(body);
-  const scroll=el("div",undefined,"admin-table-wrap");scroll.append(table);section.append(scroll);
-  section.append(el("p","納入 "+result.includedCount+" 則 · 排除 "+result.excludedCount+" 則 · 尚待核對 "+result.pending.length+" 則","fb-review-summary"));
-  section.append(el("h4","尚未完成核對的留言"));
-  if(!result.pending.length)section.append(el("p","目前沒有尚待核對的留言（僅指規格數量、編輯及疑似重複核對）。"));
+  if(Object.values(sum).some(n=>!Number.isSafeInteger(n))){section.append(el("p","總數超出安全計算範圍，請人工核對。","fb-review-note"));return section}
+  heading.append(el("span",result.pending.length?"待核對 "+result.pending.length+" 則":"留言數量核對完成",result.pending.length?"fb-summary-state warn":"fb-summary-state"));
+  const cards=el("div",undefined,"fb-summary-cards");
+  function tile(name,quantity,isTotal){
+   const card=el("div",undefined,"fb-summary-tile"+(isTotal?" total":""));card.append(el("span",name,"fb-summary-variant"));
+   const value=el("div",undefined,"fb-summary-value");value.append(el("strong",quantity.toLocaleString("zh-TW")),el("small","件"));card.append(value);cards.append(card);
+  }
+  for(const variant of result.variants)tile(variant,result.totals[variant].included,false);
+  tile("合計",sum.included,true);section.append(cards);
+  const counts=el("div",undefined,"fb-summary-counts");counts.append(el("span","納入 "+result.includedCount+" 則"),el("span","排除 "+result.excludedCount+" 則"),el("span","待核對 "+result.pending.length+" 則",result.pending.length?"fb-review-note":""));section.append(counts);
+  section.append(el("p","僅為本快照的留言數量試算；未建立正式訂單。會員身分及來源完整性仍須獨立核驗。","admin-order-meta"));
+  const details=el("details",undefined,"fb-summary-details");details.append(el("summary","查看完整核對明細"));const scroll=el("div",undefined,"admin-table-wrap");scroll.append(table);details.append(scroll,el("p","依每則留言最新核對決定計算，不累加歷史快照；排除不計入，無法解析的留言不估算數量。","admin-order-meta"));section.append(details);
+  if(result.pending.length)section.append(el("h4","尚未完成核對的留言","fb-review-note"));
   for(const row of result.pending){
    const d=el("div",undefined,"fb-summary-pending");
    d.append(el("p","第 "+row.index+" 則 · "+String(row.comment.fb_display_name||"未識別")+" · ID："+String(row.comment.comment_id||"未提供")),el("p",String(row.comment.raw_text||""),"fb-review-raw"),el("p",row.reasons.join("；"),"fb-review-note"));section.append(d);
   }
-  section.append(el("p","無法解析的留言不估算數量，請由上方原始留言核對。會員綁定、來源完整性及付款等核驗仍獨立保留。","admin-order-meta"));
+  if(result.pending.length)section.append(el("p","請由上方原始留言核對異常項目。","admin-order-meta"));
   return section;
  }
  let agentJob=null,agentReady=false,agentBusy=false,agentTimer=null,agentLoaded=false,agentCompleted=null;
