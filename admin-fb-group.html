@@ -114,7 +114,8 @@ body:not(.fb-embedded){padding:20px}
 #fbApp .fb-member-row textarea{min-height:36px;height:36px}
 @media(max-width:1100px){#fbMemberList{overflow-x:auto}.fb-member-row{min-width:1020px}.fb-member-row:not(.fb-member-pending){min-width:760px}}
 @media(max-width:620px){.fb-members-heading{justify-content:space-between}.fb-members-heading .fb-tab{margin:0}}
-  </style>
+  .fb-campaign-actions{display:flex;gap:6px;white-space:nowrap}.fb-campaign-actions .fb-tab{margin:0}#cancelCampaignEdit{margin-left:8px}#showArchivedCampaigns{width:18px}
+</style>
 </head>
 <body class="admin-page">
   <div id="fbAuthMsg" class="admin-message">正在驗證管理員權限…</div>
@@ -140,11 +141,11 @@ body:not(.fb-embedded){padding:20px}
           <label>FB 貼文網址<input id="cPostUrl" type="url" placeholder="https://www.facebook.com/groups/..."></label>
           <label>狀態<select id="cStatus"><option value="open">開放中</option><option value="draft">草稿</option><option value="closed">已截單</option></select></label>
         </div>
-        <button class="admin-primary" type="submit" style="margin-top:12px">建立開團活動</button>
+        <button class="admin-primary" type="submit" style="margin-top:12px">建立開團活動</button><button id="cancelCampaignEdit" class="fb-tab" type="button" hidden>取消編輯</button>
       </form>
-      <div class="admin-table-wrap">
+      <label class="fb-review-filter"><input id="showArchivedCampaigns" type="checkbox">顯示已刪除活動（可還原）</label><div class="admin-table-wrap">
         <table class="admin-table">
-          <thead><tr><th>活動編號</th><th>名稱</th><th>售價</th><th>貼文 ID</th><th>狀態</th><th>最後同步時間</th></tr></thead>
+          <thead><tr><th>活動編號</th><th>名稱</th><th>售價</th><th>貼文 ID</th><th>狀態</th><th>最後同步時間</th><th>操作</th></tr></thead>
           <tbody id="campaignRows"></tbody>
         </table>
       </div>
@@ -202,6 +203,7 @@ body:not(.fb-embedded){padding:20px}
 (async function main(core){
  const byId=id=>document.getElementById(id),authMsg=byId("fbAuthMsg"),app=byId("fbApp");
  document.body.classList.toggle("fb-embedded",new URLSearchParams(location.search).get("embedded")==="1"&&window.parent!==window);
+ let editingCampaign=null;
  let client,adminId,campaigns=[],settings=null,busy=false,ready=false,reviews=[];
  function authError(t){authMsg.hidden=false;authMsg.textContent=t;app.hidden=true}
  function msg(t,cls=""){const el=byId("fbMsg");el.textContent=t;el.className="admin-message "+cls}
@@ -209,7 +211,7 @@ body:not(.fb-embedded){padding:20px}
  const checked=async(p,label)=>{const r=await timeout(p,label);if(r.error)throw Error(label+"："+r.error.message);return r.data};
  const date=v=>v?new Date(v).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"尚未同步";
  function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
- function controls(){document.querySelectorAll("#fbApp form button[type=submit], #fbApp [data-review-action]").forEach(x=>x.disabled=busy||!ready||x.dataset.currentDecision==="true");byId("fbReload").disabled=busy}
+ function controls(){document.querySelectorAll("#fbApp form button[type=submit], #fbApp [data-review-action], #fbApp [data-campaign-action], #cancelCampaignEdit").forEach(x=>x.disabled=busy||!ready||x.dataset.currentDecision==="true");byId("fbReload").disabled=busy}
  function fbIdentityCandidates(snapshots,name,claimed){
   const normalize=v=>String(v||"").trim().normalize("NFKC").toLowerCase().replace(/\s+/g," ");
   const target=normalize(name),out=new Map();
@@ -263,10 +265,18 @@ body:not(.fb-embedded){padding:20px}
    }
   }catch(e){status.textContent=e.message}finally{refresh.disabled=false}
  }
+ function resetCampaignEditor(){editingCampaign=null;for(const id of ["cCode","cGroupId","cPostId"])byId(id).readOnly=false;const form=byId("campaignForm");form.reset();byId("cStatus").value="draft";byId("cStatus").disabled=true;byId("cGroupId").value=settings?.fb_group_id||"";form.querySelector("h2").textContent="新增社團開團活動（草稿）";form.querySelector("[type=submit]").textContent="建立開團活動";byId("cancelCampaignEdit").hidden=true}
  function render(){
   const tbody=byId("campaignRows");tbody.replaceChildren();
-  if(!campaigns.length){const tr=el("tr"),td=el("td","尚未建立開團活動");td.colSpan=6;tr.append(td);tbody.append(tr)}
-  for(const c of campaigns){const tr=el("tr");for(const val of [c.campaign_code,c.title,"NT$"+Number(c.unit_price_twd).toLocaleString(),c.fb_post_id,c.status,date(c.last_synced_at)])tr.append(el("td",val));tbody.append(tr)}
+  const visible=campaigns.filter(c=>byId("showArchivedCampaigns").checked||c.status!=="archived");
+  if(!visible.length){const tr=el("tr"),td=el("td","尚未建立開團活動");td.colSpan=7;tr.append(td);tbody.append(tr)}
+  for(const c of visible){const tr=el("tr");for(const val of [c.campaign_code,c.title,"NT$"+Number(c.unit_price_twd).toLocaleString(),c.fb_post_id,({draft:"草稿",open:"開放中",closed:"已截單",archived:"已刪除"}[c.status]||c.status),date(c.last_synced_at)])tr.append(el("td",val));
+ const td=el("td"),actions=el("div",undefined,"fb-campaign-actions");
+ for(const action of c.status==="archived"?["restore"]:["edit","archive"]){const btn=el("button",({edit:"編輯",archive:"刪除",restore:"還原"}[action]),"fb-tab");btn.type="button";btn.dataset.campaignAction=action;btn.disabled=busy||!ready;
+ btn.onclick=()=>{if(busy||!ready)return;if(action==="edit"){if(editingCampaign&&!confirm("放棄目前未儲存的編輯，改編輯此活動？"))return;editingCampaign={...c};for(const [id,key] of Object.entries({cCode:"campaign_code",cTitle:"title",cPrice:"unit_price_twd",cPostId:"fb_post_id",cPostUrl:"fb_post_url",cGroupId:"fb_group_id",cStatus:"status"}))byId(id).value=c[key]??"";for(const id of ["cCode","cGroupId","cPostId"])byId(id).readOnly=true;byId("cStatus").disabled=false;byId("campaignForm").querySelector("h2").textContent="編輯開團活動";byId("campaignForm").querySelector("[type=submit]").textContent="儲存活動";byId("cancelCampaignEdit").hidden=false;byId("campaignForm").scrollIntoView({behavior:"smooth",block:"start"});return}
+ if(!confirm(action==="archive"?"刪除活動「"+c.campaign_code+"｜"+c.title+"」？活動將從一般清單移除，可還原；既有留言、報名及訂單會保留。":"將活動還原為草稿？"))return;
+ write(action==="archive"?"刪除活動":"還原活動",async()=>{await checked(client.rpc("manage_fb_campaign",{p_id:c.id,p_expected_updated_at:c.updated_at,p_action:action}),"更新活動");if(editingCampaign?.id===c.id)resetCampaignEditor();if(await loadAll())msg(action==="archive"?"活動已刪除，可勾選「顯示已刪除活動」還原。":"活動已還原為草稿。","success")});
+ };actions.append(btn)}td.append(actions);tr.append(td);tbody.append(tr)}
   const select=byId("importCampaignSelect"),prev=select.value;select.replaceChildren();const active=campaigns.filter(c=>c.status==="open"||c.status==="draft");
   if(!active.length){const o=el("option","請先建立開團活動");o.value="";select.append(o)}else for(const c of active){const o=el("option",c.campaign_code+"｜"+c.title+"｜社團 "+c.fb_group_id);o.value=c.id;select.append(o)}
   if(active.some(c=>c.id===prev))select.value=prev;
@@ -555,7 +565,7 @@ body:not(.fb-embedded){padding:20px}
   ready=false;controls();msg("讀取資料中…");
   try{
    const [cs,ss,st]=await Promise.all([
-    checked(client.from("fb_group_campaigns").select("id,campaign_code,title,unit_price_twd,fb_group_id,fb_post_id,fb_post_url,status,last_synced_at").order("created_at",{ascending:false}),"開團活動讀取"),
+    checked(client.from("fb_group_campaigns").select("id,campaign_code,title,unit_price_twd,fb_group_id,fb_post_id,fb_post_url,status,last_synced_at,updated_at").order("created_at",{ascending:false}),"開團活動讀取"),
     checked(client.from("fb_group_comment_snapshots").select("id,campaign_id,created_at,total_comments_seen,is_complete,raw_payload,fb_group_campaigns(campaign_code,title)").order("created_at",{ascending:false}).limit(20),"留言快照讀取"),
     checked(client.from("fb_group_settings").select("id,fb_group_id,cutoff_day,free_shipping_threshold_twd,shipping_fee_twd,updated_at").eq("id",true).maybeSingle(),"商業參數讀取")]);
    reviews=await loadReviews(ss||[]);
@@ -586,15 +596,18 @@ body:not(.fb-embedded){padding:20px}
   document.querySelectorAll("[data-tab]").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("is-active",b===btn));document.querySelectorAll("[data-panel]").forEach(p=>p.hidden=p.dataset.panel!==btn.dataset.tab)}));
   window.FreaAdminFrame={refresh:async()=>{if(busy)throw Error("社團資料處理中，請稍後重試。");busy=true;controls();try{if(!await loadAll())throw Error("社團資料更新失敗");if(!document.querySelector('[data-panel="members"]').hidden)await loadFbMembers();}finally{busy=false;controls()}}};
   byId("fbReload").addEventListener("click",async()=>{if(busy)return;busy=true;controls();try{await loadAll()}finally{busy=false;controls()}});
-  byId("campaignForm").addEventListener("submit",e=>{e.preventDefault();write("建立活動",async()=>{
+  byId("campaignForm").addEventListener("submit",e=>{e.preventDefault();write(editingCampaign?"儲存活動":"建立活動",async()=>{
    if(!settings)throw Error("請先讀取商業參數");
    const code=byId("cCode").value.trim(),title=byId("cTitle").value.trim();
    if(!code||code.length>120||!title||title.length>300)throw Error("活動編號或名稱不正確");
    const group=core.id(g.value,"社團 ID"),post=core.id(byId("cPostId").value,"貼文 ID"),url=byId("cPostUrl").value.trim();
    if(url){const u=core.postUrl(url);if(u.group!==group||u.post!==post)throw Error("網址與社團／貼文 ID 不一致")}
    const price=core.int(byId("cPrice").value,"售價",0,2147483647);
-   await checked(client.from("fb_group_campaigns").insert({campaign_code:code,title,unit_price_twd:price,fb_group_id:group,fb_post_id:post,fb_post_url:url||null,status:"draft"}),"建立草稿");
-   e.target.reset();status.value="draft";g.value=settings.fb_group_id;const ok=await loadAll();if(ok)msg("已建立草稿活動。","success");
+   if(editingCampaign){
+    if(!["draft","open","closed"].includes(status.value))throw Error("活動狀態不正確");
+    await checked(client.rpc("manage_fb_campaign",{p_id:editingCampaign.id,p_expected_updated_at:editingCampaign.updated_at,p_action:"save",p_values:{campaign_code:code,title,unit_price_twd:price,fb_group_id:group,fb_post_id:post,fb_post_url:url||null,status:status.value}}),"儲存活動");
+   }else await checked(client.from("fb_group_campaigns").insert({campaign_code:code,title,unit_price_twd:price,fb_group_id:group,fb_post_id:post,fb_post_url:url||null,status:"draft"}),"建立草稿");
+   const wasEditing=!!editingCampaign;resetCampaignEditor();const ok=await loadAll();if(ok)msg(wasEditing?"活動已更新；既有訂單保持不變。":"已建立草稿活動。","success");
   })});
   let previewKey=null;
   const clearPreview=()=>{previewKey=null;byId("manualPreview").replaceChildren()};
@@ -622,6 +635,8 @@ body:not(.fb-embedded){padding:20px}
    const data=await checked(client.from("fb_group_settings").update({fb_group_id:group,free_shipping_threshold_twd:free,shipping_fee_twd:fee,updated_at:new Date().toISOString()}).eq("id",true).eq("updated_at",settings.updated_at).select("id"),"儲存設定");
    if(data?.length!==1)throw Error("設定已被更新，請重新整理再試");const ok=await loadAll();if(ok)msg("商業參數已儲存。","success");
   })});
+  byId("cancelCampaignEdit").onclick=()=>{if(!busy)resetCampaignEditor()};
+  byId("showArchivedCampaigns").onchange=()=>{render();controls()};
   byId("fbMemberRefresh").onclick=loadFbMembers;document.querySelector('[data-tab="members"]').addEventListener("click",loadFbMembers);
   await loadAll(); // Manual import mode: do not initiate remote browser-agent connections.
  }catch(e){authError((e?.message||"初始化失敗")+"。請確認已登入管理後台並重新整理。")}
