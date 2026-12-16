@@ -38,9 +38,9 @@
 </div></div></section>
 </div>
 <aside class="checkout-side">
-<div class="bank-card"><h2 class="serif">PAYUNi 統一金流</h2><p class="bank-note">確認訂單後，將前往 PAYUNi 選擇付款方式。取得 ATM 帳號或超商代碼後，請於期限內完成繳費。</p></div>
+<div class="bank-card"><h2 class="serif">PAYUNi ATM 轉帳</h2><p class="bank-note">請前往 PAYUNi 取得本筆訂單專用的銀行代碼、虛擬帳號及繳費期限。請先記下帳號，再以 ATM 或網路銀行轉帳。付款後系統會自動確認，無需上傳證明。</p></div>
 
-<div style="margin-top:28px"><div class="checkout-message" id="checkoutMessage" role="status"></div><button class="checkout-submit" type="submit">前往 PAYUNi 付款</button></div>
+<div style="margin-top:28px"><div class="checkout-message" id="checkoutMessage" role="status"></div><button class="checkout-submit" type="submit">取得 ATM 轉帳帳號</button></div>
 </aside>
 </form>
 </div></main>
@@ -106,7 +106,7 @@
       if(n<3)await new Promise(resolve=>setTimeout(resolve,1500));
     }
     panel.querySelector("h2").textContent="尚未確認收款";
-    panel.querySelector("p").textContent="如已取得繳費代碼或虛擬帳號，請依期限繳費。若已付款，請稍後至會員訂單確認，切勿重複付款。";
+    panel.querySelector("p").textContent="如已取得虛擬帳號，請依期限繳費。若已付款，請稍後至會員訂單確認，切勿重複付款。";
   }
   let requestId=crypto.randomUUID();
   form.addEventListener("submit",async event=>{
@@ -133,7 +133,7 @@
       }
       document.body.append(post);post.submit();
     }catch(e){message.className="checkout-message error";message.textContent=e.message||"暫時無法付款，請先確認會員訂單。";}
-    finally{submitting=false;button.disabled=false;button.textContent="前往 PAYUNi 付款";}
+    finally{submitting=false;button.disabled=false;button.textContent="取得 ATM 轉帳帳號";}
   });
   if(new URLSearchParams(location.search).get("payuni")==="return"){resultPage().catch(()=>{location.href="register.html"});return;}
   render().catch(()=>{form.hidden=true;document.getElementById("checkoutEmpty").hidden=false;document.getElementById("checkoutEmptyTitle").textContent="暫時無法確認會員狀態";document.getElementById("checkoutEmptyText").textContent="請返回購物車後再試，購物車商品會保留。";});
