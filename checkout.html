@@ -24,6 +24,7 @@
 .payment-return .checkout-page{padding:clamp(32px,6vw,76px) 0}
 #checkoutSuccess{max-width:590px;margin:auto;padding:clamp(24px,5vw,48px) clamp(18px,5vw,44px);background:#fffdf9;border:1px solid #e7dacf;overflow-wrap:anywhere}
 #checkoutSuccess h1{font-size:clamp(24px,4vw,32px);font-weight:400;margin:8px 0}
+#checkoutSuccess[data-state="paid"] p{text-align:center;white-space:pre-line;font-size:clamp(13px,4.5vw,15px)}
 #checkoutSuccess p{font-size:15px;margin:10px auto 20px;color:#735f50}
 #checkoutSuccess dl{margin:22px 0;padding:12px 0;border-block:1px solid #e7dacf;font-size:14px}
 #checkoutSuccess dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
@@ -152,7 +153,7 @@
           panel.querySelector("dl").hidden=false;
           if(data.status==="cancelled"){show("cancelled","–","訂單已取消","若您已轉帳，請提供訂單編號聯絡客服。");return;}
           if(data.payuni_paid_at||data.status==="paid"){
-            show("paid","✓","付款完成","已收到您的款項，謝謝您的訂購。您可以在會員中心查看訂單進度。");
+            show("paid","✓","付款完成","已收到您的款項，謝謝您的訂購。\n您可以在會員中心查看訂單進度。");
             if(saved.cart && JSON.stringify(cart())===saved.cart)window.FreaCartStorage.removeItem(CART_KEY);
             return;
           }
