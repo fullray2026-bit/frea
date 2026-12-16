@@ -35,11 +35,11 @@ async function notify(req:Request){
  p=verify(String(data.get("EncryptInfo")),String(data.get("HashInfo")));
  if(p.MerID!==mer||!/^FR[A-F0-9]{22}$/.test(p.MerTradeNo)||!/^\d+$/.test(String(p.TradeAmt)))throw Error();
  if(String(p.TradeStatus)!=="1")return new Response("SUCCESS");
- if(!p.TradeNo||String(data.get("Status"))!=="SUCCESS"||(p.Status&&p.Status!=="SUCCESS"))throw Error();
+ if(p.NewMerTradeNo||String(p.Gateway)!=="2"||(p.PaymentType&&String(p.PaymentType)!=="2")||!p.TradeNo||String(data.get("Status"))!=="SUCCESS"||(p.Status&&p.Status!=="SUCCESS"))throw Error();
  }catch{return new Response("Invalid",{status:400})}
  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
  const trade=String(p.TradeNo);
- const {data,error}=await admin.from("orders").update({status:"paid",payuni_trade_no:trade,payuni_paid_at:new Date().toISOString(),payuni_method:({"1":"信用卡","2":"ATM 轉帳","3":"超商代碼"}[String(p.PaymentType)]||"PAYUNi"),updated_at:new Date().toISOString()}).eq("payuni_ref",p.MerTradeNo).eq("currency","TWD").eq("total_amount",Number(p.TradeAmt)).eq("status","pending_payment").is("payuni_trade_no",null).select("id");
+ const {data,error}=await admin.from("orders").update({status:"paid",payuni_trade_no:trade,payuni_paid_at:new Date().toISOString(),payuni_method:"ATM 轉帳",updated_at:new Date().toISOString()}).eq("payuni_ref",p.MerTradeNo).eq("currency","TWD").eq("total_amount",Number(p.TradeAmt)).eq("status","pending_payment").is("payuni_trade_no",null).select("id");
  if(error)return new Response("Retry",{status:500});
  if(!data?.length){
  const {data:old}=await admin.from("orders").select("id").eq("payuni_ref",p.MerTradeNo).eq("payuni_trade_no",trade).eq("total_amount",Number(p.TradeAmt)).maybeSingle();
@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
     if(currency!=="TWD"||!Number.isSafeInteger(totalAmount)||totalAmount<=0||body.amount!==totalAmount)return json({error:"商品價格或幣別已變更，請返回購物車確認。"},400);
     const ref="FR"+crypto.randomUUID().replaceAll("-","").slice(0,22).toUpperCase();
     const orderNumber="FR"+new Date(Date.now()+28800000).toISOString().slice(0,10).replaceAll("-","")+"-"+ref.slice(2,10);
-    const fields=seal({MerID:mer,MerTradeNo:ref,TradeAmt:String(totalAmount),Timestamp:String(Math.floor(Date.now()/1000)),ProdDesc:"frea "+orderNumber,NotifyURL:base+"/notify",BackURL:base+"/return"});
+    const fields=seal({MerID:mer,ATM:"1",MerTradeNo:ref,TradeAmt:String(totalAmount),Timestamp:String(Math.floor(Date.now()/1000)),ProdDesc:"frea "+orderNumber,NotifyURL:base+"/notify",BackURL:base+"/return"});
     const lines=[...items];if(serviceFee)lines.push({name:"台灣國內運費及作業費",specification:"商品小計未達新台幣 2,500 元",price:serviceFee,quantity:1,kind:"expense"});
     const {error}=await admin.rpc("frea_payuni_begin",{p_user:user.id,p_number:orderNumber,p_request:body.requestId,p_ref:ref,p_shipping:shipping,p_items:lines,p_amount:totalAmount});
     if(error)return json({error:error.code==="23505"?"此筆結帳已送出，請至會員訂單確認。":"無法建立訂單，請稍後再試。"},409);
