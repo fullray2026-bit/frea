@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>確認結帳｜fréa</title>
+<script>if(new URLSearchParams(location.search).get("payuni")==="return"){document.documentElement.classList.add("payment-return");document.title="付款結果｜fréa";}</script>
 <meta name="description" content="確認商品、付款方式與收件資料，送出 fréa 訂單。">
 <link rel="stylesheet" href="style.css">
 <style>
@@ -19,6 +20,21 @@
 .checkout-side{position:sticky;top:110px}.checkout-submit{width:100%;min-height:56px;border:0;border-radius:999px;background:#a58768;color:#fff;font:inherit;font-size:17px;cursor:pointer}.checkout-submit:hover{background:#8d7054}.checkout-message{display:none;margin:0 0 18px;padding:13px 16px;border-radius:9px;font-size:14px}.checkout-message.error{display:block;background:#f8ece8;color:#8b3e2f}
 .checkout-empty,.checkout-success{padding:80px 30px;text-align:center;background:#f7f3ee;border-radius:18px}.checkout-empty h2,.checkout-success h2{font-size:28px;font-weight:400;margin:0 0 14px}.checkout-empty p,.checkout-success p{color:var(--muted);line-height:1.8}.checkout-order-number{font-size:22px;margin:26px 0}
 @media(max-width:820px){.checkout-page{padding:44px 0 72px}.checkout-layout{grid-template-columns:1fr;gap:10px}.checkout-side{position:static}.checkout-form .form-grid{grid-template-columns:1fr}.checkout-form .field.full{grid-column:auto}.checkout-item{grid-template-columns:1fr auto}.checkout-subtotal{grid-column:2}.checkout-qty{grid-column:1}.bank-line{grid-template-columns:82px 1fr}}
+.checkout-page [hidden],.payment-return .checkout-head,.payment-return #checkoutForm,.payment-return #checkoutEmpty{display:none!important}
+.payment-return .checkout-page{padding:clamp(32px,6vw,76px) 0}
+#checkoutSuccess{max-width:590px;margin:auto;padding:clamp(24px,5vw,48px) clamp(18px,5vw,44px);background:#fffdf9;border:1px solid #e7dacf;overflow-wrap:anywhere}
+#checkoutSuccess h1{font-size:clamp(24px,4vw,32px);font-weight:400;margin:8px 0}
+#checkoutSuccess p{font-size:15px;margin:10px auto 20px;color:#735f50}
+#checkoutSuccess dl{margin:22px 0;padding:12px 0;border-block:1px solid #e7dacf;font-size:14px}
+#checkoutSuccess dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
+#checkoutSuccess dt{color:#796553;flex:none}
+#checkoutSuccess dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#resultAmount{font-weight:600}
+#resultMark{display:grid;place-items:center;border-radius:50%;width:48px;height:48px;margin:0 auto 16px;color:#71563e;background:#f5ede4;font-size:24px}
+#checkoutSuccess[data-state="paid"] #resultMark{background:#e6efe7;color:#346145}
+.result-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+#checkAgain{background:transparent;color:#564232;border:1px solid #cbb8a5}
+.result-actions .btn{min-height:44px;padding:10px 16px}
 </style>
 <link rel="stylesheet" href="footer-layout.css?v=20261009-mobile-rows"><link rel="stylesheet" href="site-header.css?v=20261009-search-fix"><link rel="stylesheet" href="member-address-book.css?v=20261010"><link rel="stylesheet" href="mobile-typography.css?v=20261022-reading1"></head>
 <body>
@@ -26,7 +42,13 @@
 <main class="checkout-page"><div class="container">
 <div class="checkout-head"><div class="checkout-kicker">Order Confirmation</div><h1 class="serif">確認結帳</h1><p>請再次確認商品、付款方式與收件資料。</p></div>
 <div id="checkoutEmpty" class="checkout-empty" hidden><h2 class="serif" id="checkoutEmptyTitle">沒有可結帳的商品</h2><p id="checkoutEmptyText">購物車目前是空的，請先加入商品。</p><a class="btn" href="cart.html">返回購物車</a></div>
-<div id="checkoutSuccess" class="checkout-success" hidden><div class="checkout-kicker">Order Submitted</div><h2 class="serif">訂單已送出</h2><p>請至會員訂單確認付款狀態，若已付款請勿重複下單。</p><div class="checkout-order-number" id="successOrderNumber"></div><a class="btn" href="register.html">查看會員訂單</a></div>
+<section id="checkoutSuccess" class="checkout-success" hidden>
+<div id="resultMark" aria-hidden="true">…</div>
+<div class="checkout-kicker">Payment Status</div>
+<div role="status" aria-live="polite"><h1 class="serif">正在確認付款狀態</h1><p>正在查詢收款紀錄，請勿重複轉帳。</p></div>
+<dl hidden><div><dt>訂單編號</dt><dd id="successOrderNumber"></dd></div><div><dt>訂單金額</dt><dd id="resultAmount"></dd></div><div><dt>付款方式</dt><dd>PAYUNi ATM 轉帳</dd></div></dl>
+<div class="result-actions"><button hidden type="button" id="checkAgain" class="btn">重新查詢</button><a class="btn" href="register.html?tab=orders">查看會員訂單</a></div>
+</section>
 <form id="checkoutForm" class="checkout-layout" hidden>
 <div>
 <section class="checkout-section"><h2 class="serif">採購商品</h2><div id="checkoutItems"></div><div class="checkout-totals"><div class="checkout-total"><span>商品小計</span><strong id="checkoutSubtotal">¥0</strong></div><div class="checkout-total" id="checkoutServiceFeeRow" hidden><span>台灣國內運費及作業費</span><strong id="checkoutServiceFee">NT$0</strong></div><div class="checkout-total grand"><span>總價</span><strong id="checkoutTotal">¥0</strong></div></div><ol class="checkout-policy" id="checkoutPolicy"></ol></section>
@@ -104,25 +126,45 @@
   }
   const pendingKey="frea-payuni-order";
   async function resultPage(){
-    const user=await requireMember();if(!user)return;
-    const panel=document.getElementById("checkoutSuccess");panel.hidden=false;
-    panel.querySelector("h2").textContent="確認付款狀態";
-    const saved=JSON.parse(sessionStorage.getItem(pendingKey)||"null");
-    if(!saved||saved.uid!==user.id)return;
-    document.getElementById("successOrderNumber").textContent="訂單編號："+saved.number;
-    for(let n=0;n<4;n++){
-      const {data}=await supabaseClient.from("orders").select("payuni_paid_at,status").eq("user_id",user.id).eq("order_number",saved.number).maybeSingle();
-      if(data?.payuni_paid_at){
-        panel.querySelector("h2").textContent="付款完成";
-        panel.querySelector("p").textContent="感謝您的訂購，您可以到會員訂單查看進度。";
-        if(JSON.stringify(cart())===saved.cart)window.FreaCartStorage.removeItem(CART_KEY);
-        return;
-      }
-      if(data?.status==="cancelled"){panel.querySelector("h2").textContent="訂單已取消";return;}
-      if(n<3)await new Promise(resolve=>setTimeout(resolve,1500));
+    const panel=document.getElementById("checkoutSuccess"),retry=document.getElementById("checkAgain");
+    panel.hidden=false;
+    function show(state,icon,title,copy){
+      panel.dataset.state=state;
+      document.getElementById("resultMark").textContent=icon;
+      panel.querySelector("h1").textContent=title;
+      panel.querySelector("p").textContent=copy;
+      retry.hidden=!["pending","error"].includes(state);
     }
-    panel.querySelector("h2").textContent="尚未確認收款";
-    panel.querySelector("p").textContent="如已取得虛擬帳號，請依期限繳費。若已付款，請稍後至會員訂單確認，切勿重複付款。";
+    async function check(){
+      show("checking","…","正在確認付款狀態","正在查詢收款紀錄，請勿重複轉帳。");
+      panel.querySelector("dl").hidden=true;
+      try{
+        const saved=JSON.parse(sessionStorage.getItem(pendingKey)||"null");
+        const {data:{user}}=await supabaseClient.auth.getUser();
+        if(!user||!saved?.number||saved.uid!==user.id){
+          show("unknown","i","請至會員中心查看","請使用下單時的帳號登入，確認訂單狀態。若已轉帳，請勿再次付款。");return;
+        }
+        for(let n=0;n<5;n++){
+          const {data,error}=await supabaseClient.from("orders").select("payuni_paid_at,status,total_amount,currency").eq("user_id",user.id).eq("order_number",saved.number).maybeSingle();
+          if(error||!data)throw Error();
+          document.getElementById("successOrderNumber").textContent=saved.number;
+          document.getElementById("resultAmount").textContent=money(data.total_amount,data.currency);
+          panel.querySelector("dl").hidden=false;
+          if(data.status==="cancelled"){show("cancelled","–","訂單已取消","若您已轉帳，請提供訂單編號聯絡客服。");return;}
+          if(data.payuni_paid_at||data.status==="paid"){
+            show("paid","✓","付款完成","已收到您的款項，謝謝您的訂購。您可以在會員中心查看訂單進度。");
+            if(saved.cart && JSON.stringify(cart())===saved.cart)window.FreaCartStorage.removeItem(CART_KEY);
+            return;
+          }
+          if(data.status!=="pending_payment")break;
+          if(n===0||n===3)await supabaseClient.functions.invoke("payuni/sync",{body:{orderNumber:saved.number}});
+          if(n<4)await new Promise(resolve=>setTimeout(resolve,2500));
+        }
+        show("pending","…","等待入帳確認","若已轉帳，請勿重複付款，稍後可重新查詢。若僅取得虛擬帳號，請依繳費期限完成轉帳。");
+      }catch{show("error","i","暫時無法查詢","請稍後重新查詢或到會員中心確認。若已轉帳，請勿重複付款。");}
+    }
+    retry.onclick=check;
+    await check();
   }
   let requestId=crypto.randomUUID();
   form.addEventListener("submit",async event=>{
@@ -155,7 +197,7 @@
     }catch(e){message.className="checkout-message error";message.textContent=e.message||"暫時無法付款，請先確認會員訂單。";}
     finally{submitting=false;button.disabled=false;button.textContent="取得 ATM 轉帳帳號";}
   });
-  if(new URLSearchParams(location.search).get("payuni")==="return"){resultPage().catch(()=>{location.href="register.html"});return;}
+  if(document.documentElement.classList.contains("payment-return")){form.remove();resultPage();return;}
   render().catch(()=>{form.hidden=true;document.getElementById("checkoutEmpty").hidden=false;document.getElementById("checkoutEmptyTitle").textContent="暫時無法確認會員狀態";document.getElementById("checkoutEmptyText").textContent="請返回購物車後再試，購物車商品會保留。";});
 })();
 </script>
