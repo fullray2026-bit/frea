@@ -129,12 +129,42 @@
     return "目前無法完成操作，請稍後再試。";
   }
 
+  let paying=false;
+  async function payExisting(button){
+    if(paying||!currentUser)return;
+    const orderNumber=button.dataset.payOrder,amount=Number(button.dataset.amount),uid=currentUser.id;
+    if(button.dataset.started && !window.confirm("這筆訂單已進入過付款流程。如已取號，請使用原虛擬帳號，已付款請勿重複轉帳。仍要繼續嗎？"))return;
+    paying=true;
+    button.disabled=true;
+    button.textContent="連線中…";
+    try{
+      const {data,error}=await client.functions.invoke("payuni/existing",{body:{orderNumber,amount}});
+      if(error||!data?.fields||data.orderNumber!==orderNumber||uid!==currentUser?.id){
+        const info=await error?.context?.json?.().catch(()=>null);
+        throw Error(info?.error||"無法開啟付款頁，請重新整理後確認訂單狀態。");
+      }
+      button.dataset.started="1";
+      sessionStorage.setItem("frea-payuni-order",JSON.stringify({uid,number:orderNumber}));
+      const form=document.createElement("form");
+      form.method="POST";form.action="https://api.payuni.com.tw/api/upp";
+      for(const name of ["MerID","Version","EncryptInfo","HashInfo"]){
+        const input=document.createElement("input");
+        input.type="hidden";input.name=name;input.value=data.fields[name];form.append(input);
+      }
+      document.body.append(form);form.submit();form.remove();
+    }catch(e){window.alert(e.message||"暫時無法付款，請稍後重試。");}
+    finally{button.disabled=false;button.textContent="立即付款";paying=false;}
+  }
+
   function showOrderDetails(event){
+    const pay=event.target.closest("[data-pay-order]");
+    if(pay){if(event.type==="click")payExisting(pay);return;}
+    if(event.type==="keydown"&&event.target.closest("button"))return;
     const row=event.target.closest("[data-member-order-id]");
     if(!row||!currentUser)return;
     if(event.type==="keydown"&&!["Enter"," "].includes(event.key))return;
     event.preventDefault();
-    window.freaOrderDetails?.open(client,row.dataset.memberOrderId,currentUser.id,row,row.dataset.memberOrderKind);
+    window.freaOrderDetails?.open(client,row.dataset.memberOrderId,currentUser.id,row.querySelector("button")||row,row.dataset.memberOrderKind);
   }
   byId("orderList").addEventListener("click",showOrderDetails);
   byId("orderList").addEventListener("keydown",showOrderDetails);
@@ -143,7 +173,7 @@
     const target = byId("orderList");
     const [orderResult, personalResult] = await Promise.all([
       client.from("orders")
-        .select("id,order_number,status,total_amount,currency,created_at,tracking_number")
+        .select("id,order_number,status,total_amount,currency,created_at,tracking_number,payment_proof_path,payuni_paid_at,payuni_trade_no,payuni_ref")
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false }),
       client.from("personal_shopping_requests")
@@ -177,7 +207,10 @@
       const tracking = order.status === "shipped" && order.tracking_number
         ? '<small>出貨單號：' + escapeHtml(order.tracking_number) + '</small>'
         : "";
-      return '<article class="member-order" role="button" tabindex="0" aria-haspopup="dialog" aria-label="查看訂單 ' + escapeHtml(order.order_number) + ' 明細" data-member-order-id="' + escapeHtml(order.id) + '"><div><strong>' + escapeHtml(order.order_number) + '</strong><small>' + escapeHtml(date) + ' · ' + escapeHtml(statuses[order.status] || order.status) + '</small>' + tracking + '</div><div>' + escapeHtml(total) + '<span class="member-order-details-link">查看明細</span></div></article>';
+      const canPay=order.status==="pending_payment" && order.currency==="TWD" && Number.isSafeInteger(Number(order.total_amount)) && Number(order.total_amount)>0 && !order.payment_proof_path && !order.payuni_trade_no && !order.payuni_paid_at;
+      const number=escapeHtml(order.order_number);
+      const pay=canPay?'<button type="button" class="order-pay" data-pay-order="'+number+'" data-amount="'+Number(order.total_amount)+'"'+(order.payuni_ref?' data-started="1"':'')+'>立即付款</button>':'';
+      return '<article class="member-order shop-order" data-member-order-id="'+escapeHtml(order.id)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · '+escapeHtml(statuses[order.status]||order.status)+'</small>'+tracking+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看明細 '+number+'">查看明細</button>'+pay+'</div></article>';
     }).join("");
   }
 
