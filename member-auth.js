@@ -84,6 +84,7 @@
       panel.hidden = panel.dataset.memberPanel !== name;
     });
     clearMessages();
+    if(name==="orders")refreshPendingOrders();
   }
 
   function toggleRegistrationFields() {
@@ -169,8 +170,43 @@
   byId("orderList").addEventListener("click",showOrderDetails);
   byId("orderList").addEventListener("keydown",showOrderDetails);
 
+  const statuses = { pending_payment: "待付款", payment_review: "對帳中", paid: "已收款", processing: "備貨中", shipped: "已出貨", completed: "已完成", cancelled: "已取消" };
+  let checkingOrders=false;
+  async function refreshPendingOrders(){
+    const visible=()=>currentUser && !document.hidden && !memberView.hidden &&
+      !document.querySelector('[data-member-panel="orders"]').hidden && !paying;
+    if(checkingOrders||!visible())return;
+    const rows=Array.from(byId("orderList").querySelectorAll("[data-awaiting-payment]"));
+    if(!rows.length)return;
+    const uid=currentUser.id;
+    checkingOrders=true;
+    try{
+      for(let i=0;i<rows.length;i+=60){
+        const batch=rows.slice(i,i+60);
+        const {data,error}=await client.from("orders").select("id,status")
+          .eq("user_id",uid).in("id",batch.map(row=>row.dataset.memberOrderId))
+          .abortSignal(AbortSignal.timeout?.(12000));
+        if(error||!visible()||currentUser.id!==uid)return;
+        for(const order of data||[]){
+          const row=batch.find(r=>r.dataset.memberOrderId===String(order.id));
+          if(!row?.isConnected||order.status==="pending_payment"||!statuses[order.status])continue;
+          const label=statuses[order.status];
+          row.querySelector("[data-order-status]").textContent=label;
+          row.querySelector("[data-pay-order]")?.remove();
+          row.removeAttribute("data-awaiting-payment");
+          window.freaOrderDetails?.updateStatus?.(order.id,label);
+        }
+      }
+    }catch{ /* Keep the existing list and retry on the next tick. */ }
+    finally{checkingOrders=false;}
+  }
+  window.setInterval(refreshPendingOrders,15000);
+  document.addEventListener("visibilitychange",refreshPendingOrders);
+  window.addEventListener("pageshow",refreshPendingOrders);
+
   async function renderOrders() {
     const target = byId("orderList");
+    const owner=currentUser.id;
     const [orderResult, personalResult] = await Promise.all([
       client.from("orders")
         .select("id,order_number,status,total_amount,currency,created_at,tracking_number,payment_proof_path,payuni_paid_at,payuni_trade_no,payuni_ref")
@@ -181,6 +217,7 @@
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false })
     ]);
+    if(currentUser?.id!==owner)return;
     if (orderResult.error || personalResult.error) {
       target.innerHTML = '<div class="member-empty"><strong>暫時無法讀取訂單</strong><p>請稍後重新整理頁面。</p></div>';
       return;
@@ -193,7 +230,7 @@
       target.innerHTML = '<div class="member-empty"><strong>目前尚無訂單</strong><p>完成購物後，訂單編號、日期、金額與處理狀態會顯示在這裡。</p></div>';
       return;
     }
-    const statuses = { pending_payment: "待付款", payment_review: "對帳中", paid: "已收款", processing: "備貨中", shipped: "已出貨", completed: "已完成", cancelled: "已取消" };
+
     const personalStatuses = { new: "新需求", reviewing: "確認中", quoted: "已報價", confirmed: "客人已確認", purchased: "日本已下單", shipped: "已寄出", shipped_unpaid: "出貨待匯款", payment_received: "款項已收到", completed: "已完成", cancelled: "已取消" };
     target.innerHTML = data.map((order) => {
       const date = new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium" }).format(new Date(order.created_at));
@@ -210,7 +247,7 @@
       const canPay=order.status==="pending_payment" && order.currency==="TWD" && Number.isSafeInteger(Number(order.total_amount)) && Number(order.total_amount)>0 && !order.payment_proof_path && !order.payuni_trade_no && !order.payuni_paid_at;
       const number=escapeHtml(order.order_number);
       const pay=canPay?'<button type="button" class="order-pay" data-pay-order="'+number+'" data-amount="'+Number(order.total_amount)+'"'+(order.payuni_ref?' data-started="1"':'')+'>立即付款</button>':'';
-      return '<article class="member-order shop-order" data-member-order-id="'+escapeHtml(order.id)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · '+escapeHtml(statuses[order.status]||order.status)+'</small>'+tracking+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看明細 '+number+'">查看明細</button>'+pay+'</div></article>';
+      return '<article class="member-order shop-order" '+(order.status==="pending_payment"?'data-awaiting-payment ':'')+'data-member-order-id="'+escapeHtml(order.id)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · <span data-order-status aria-live="polite">'+escapeHtml(statuses[order.status]||order.status)+'</span></small>'+tracking+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看明細 '+number+'">查看明細</button>'+pay+'</div></article>';
     }).join("");
   }
 
