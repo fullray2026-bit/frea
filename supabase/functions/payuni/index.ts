@@ -69,6 +69,26 @@ async function notify(req:Request){
    return result;
  }catch{return new Response("Invalid",{status:400})}
 }
+async function reconcileBatch(req:Request){
+ const ticket=req.headers.get("X-ATM-Ticket")||"";
+ if(req.method!=="POST"||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(ticket))return new Response("Forbidden",{status:403});
+ if(!configured)return new Response("Unavailable",{status:503});
+ const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+ const {data:refs,error}=await db.rpc("frea_claim_atm_batch",{p_ticket:ticket});
+ if(error)return new Response("Unavailable",{status:503});
+ if(!Array.isArray(refs))return new Response("Forbidden",{status:403});
+ const counts={checked:refs.length,paid:0,pending:0,failed:0};
+ for(let i=0;i<refs.length;i+=4){
+   const results=await Promise.allSettled(refs.slice(i,i+4).map(ref=>reconcile(ref)));
+   for(const r of results){
+     if(r.status==="fulfilled"&&r.value.status===200)counts.paid++;
+     else if(r.status==="fulfilled"&&r.value.status===202)counts.pending++;
+     else counts.failed++;
+   }
+ }
+ if(counts.failed)console.warn("ATM reconciliation",counts);
+ return Response.json(counts,{status:counts.failed?207:200});
+}
 function responseJson(body: unknown, status = 200, headers: Record<string, string> = corsHeaders) {
   return new Response(JSON.stringify(body), {
     status,
@@ -78,6 +98,7 @@ function responseJson(body: unknown, status = 200, headers: Record<string, strin
 
 Deno.serve(async (req: Request) => {
   const route=new URL(req.url).pathname.split("/").pop();
+  if(route==="reconcile")return reconcileBatch(req);
   if(route==="notify")return notify(req);
   if(route==="return")return Response.redirect("https://www.thefrea.com/checkout.html?payuni=return",303);
   const origin = req.headers.get("Origin");
