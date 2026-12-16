@@ -31,16 +31,20 @@ function atmFields(orderNumber:string,ref:string,totalAmount:number){
     const fields=seal({MerID:mer,ATM:"1",MerTradeNo:ref,TradeAmt:String(totalAmount),Timestamp:String(Math.floor(Date.now()/1000)),ProdDesc:"frea "+orderNumber,NotifyURL:base+"/notify",BackURL:base+"/return"});
     return fields;
 }
-async function notify(req:Request){
- if(!configured||req.method!=="POST")return new Response("Unavailable",{status:503});
- let p;
+async function reconcile(ref:string){
+ if(!/^FR[A-F0-9]{22}$/.test(ref))return new Response("Invalid",{status:400});
  try{
- const data=await req.formData();
- p=verify(String(data.get("EncryptInfo")),String(data.get("HashInfo")));
- if(p.MerID!==mer||!/^FR[A-F0-9]{22}$/.test(p.MerTradeNo)||!/^\d+$/.test(String(p.TradeAmt)))throw Error();
- if(String(p.TradeStatus)!=="1")return new Response("SUCCESS");
- if(p.NewMerTradeNo||String(p.Gateway)!=="2"||(p.PaymentType&&String(p.PaymentType)!=="2")||!p.TradeNo||String(data.get("Status"))!=="SUCCESS"||(p.Status&&p.Status!=="SUCCESS"))throw Error();
- }catch{return new Response("Invalid",{status:400})}
+ const fields=seal({MerID:mer,MerTradeNo:ref,Timestamp:String(Math.floor(Date.now()/1000))});
+ const response=await fetch("https://api.payuni.com.tw/api/trade/query",{signal:AbortSignal.timeout(7500),method:"POST",body:new URLSearchParams({...fields,Version:"2.0"})});
+ const result=await response.json();
+ const decoded=result.EncryptInfo&&result.HashInfo?verify(result.EncryptInfo,result.HashInfo):null;
+
+const p=Object.fromEntries(Object.entries(decoded||{}).map(([k,v])=>[k.replace(/^Result\[0\]\[(.+)\]$/,"$1"),v]));
+
+ if(result.MerID!==mer||result.Status!=="SUCCESS"||decoded?.Status!=="SUCCESS"||p.MerTradeNo!==ref||
+    !/^\d+$/.test(String(p.TradeAmt))||!p.TradeNo||String(p.Gateway)!=="2"||String(p.PaymentType)!=="2")
+   return new Response("Check transaction",{status:502});
+ if(String(p.TradeStatus)!=="1")return new Response("Pending",{status:202});
  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
  const trade=String(p.TradeNo);
  const {data,error}=await admin.from("orders").update({status:"paid",payuni_trade_no:trade,payuni_paid_at:new Date().toISOString(),payuni_method:"ATM 轉帳",updated_at:new Date().toISOString()}).eq("payuni_ref",p.MerTradeNo).eq("currency","TWD").eq("total_amount",Number(p.TradeAmt)).eq("status","pending_payment").is("payuni_trade_no",null).select("id");
@@ -50,6 +54,20 @@ async function notify(req:Request){
  if(!old)return new Response("Check order",{status:409});
  }
  return new Response("SUCCESS");
+
+ }catch{return new Response("Retry",{status:503})}
+}
+async function notify(req:Request){
+ if(!configured||req.method!=="POST")return new Response("Unavailable",{status:503});
+ try{
+   const data=await req.formData();
+   const p=verify(String(data.get("EncryptInfo")),String(data.get("HashInfo")));
+   if((p.MerID??data.get("MerID"))!==mer||p.NewMerTradeNo||!p.MerTradeNo)throw Error();
+   if(String(p.TradeStatus)==="0")return new Response("SUCCESS");
+   const result=await reconcile(p.MerTradeNo);
+   if(result.status===202)return new Response("Retry",{status:503});
+   return result;
+ }catch{return new Response("Invalid",{status:400})}
 }
 function responseJson(body: unknown, status = 200, headers: Record<string, string> = corsHeaders) {
   return new Response(JSON.stringify(body), {
@@ -90,6 +108,14 @@ Deno.serve(async (req: Request) => {
     if (userError || !user || user.is_anonymous) return json({ error: "會員登入已失效，請重新登入。" }, 401);
 
     const body = await req.json();
+    if(route==="sync"){
+      const db=createClient(url,secretKey,{auth:{persistSession:false}});
+      const {data:o}=await db.from("orders").select("payuni_ref").eq("user_id",user.id)
+        .eq("order_number",String(body.orderNumber||"")).eq("status","pending_payment").eq("currency","TWD").maybeSingle();
+      if(!o?.payuni_ref)return json({error:"請重新確認訂單"},409);
+      const response=await reconcile(o.payuni_ref);
+      return json({checked:response.ok},response.status);
+    }
     if(route==="existing"){
       const number=String(body.orderNumber??"");
       if(!number||number.length>64||!Number.isSafeInteger(body.amount)||body.amount<=0)return json({error:"請核對訂單資料。"},400);
