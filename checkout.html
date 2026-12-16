@@ -45,7 +45,21 @@
 </form>
 </div></main>
 <footer class="footer"><div class="container"><div class="footer-grid"><div class="footer-brand"><img src="assets/logo_round_transparent.png" alt="fréa"><div class="footer-brand-copy"><p>讓生活，回到它該有的溫度。</p><p>FUKUOKA, JAPAN</p></div></div><div class="footer-navigation"><div class="footer-link-group"><h4>關於 fréa</h4><a href="about.html">品牌故事</a><a href="intellectual-property.html">品牌與智慧財產權聲明</a></div><div class="footer-link-group footer-shopping"><h4>購物指南</h4><a href="shopping-guide.html">購物須知</a><a href="returns.html">退換貨政策</a><a href="terms.html">會員條款</a><a href="privacy.html">隱私權政策</a></div></div><div class="footer-contact"><p><strong>聯絡我們</strong> <span>frea.global@gmail.com</span></p></div></div><div class="copyright">© 2026 fréa. All rights reserved.</div></div></footer>
-<div class="toast"></div><script src="script.js?v=live-search-20260909"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010"></script><script src="checkout-auth.js?v=20261105-account-cart"></script>
+<div class="toast"></div><script src="script.js?v=live-search-20260909"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010"></script><script>(function(){
+  "use strict";
+  const config=window.freaSupabaseConfig,sdk=window.supabase;
+  const client=config&&sdk?sdk.createClient(config.url,config.publishableKey):null;
+  const registrationUrl="register.html?view=register&return=checkout.html";
+  async function requireMember(){
+    if(!client)throw new Error("auth unavailable");
+    const {data,error}=await client.auth.getUser();
+    if(error&&error.name!=="AuthSessionMissingError"&&![401,403].includes(error.status))throw error;
+    if(error||!data?.user||data.user.is_anonymous){window.location.replace(registrationUrl);return null;}
+    return data.user;
+  }
+  window.freaCheckoutAuth={client,requireMember};
+
+})();</script>
 <script>
 (function(){
   const CART_KEY="frea_demo_cart_v1";
@@ -65,10 +79,12 @@
     if(!supabaseClient)return;
     window.freaCheckoutAddress=await window.FreaAddressBook.checkout(supabaseClient,user,form);
   }
+  let checkoutOwner;
   async function render(){
     form.hidden=true;
     const user=await requireMember();
     if(!user)return;
+    checkoutOwner=user.id;
     const items=cart();
     const currencies=[...new Set(items.map(item=>item.currency||"JPY"))];
     const mixedCurrency=currencies.length>1;
@@ -118,8 +134,11 @@
       const user=await requireMember();if(!user)return;
       const items=cart();
       if(!items.length||items.some(i=>i.currency!=="TWD"))throw Error("請確認購物車內為新台幣商品。");
+      if(user.id!==checkoutOwner)throw Error("帳號已切換，請重新開啟結帳頁面。");
+      const choice=window.freaCheckoutAddress?.capture();
       const data=new FormData(form);
       const shipping=Object.fromEntries(["postalCode","address","recipientPhone","recipientName"].map(k=>[k,String(data.get(k)||"").trim()]));
+      shipping.ezwayPhone=shipping.recipientPhone;shipping.ezwayName=shipping.recipientName;
       const body={requestId,shipping,amount:total(items)+serviceFee(items,"TWD"),items:items.map(i=>({id:i.productId||i.id,variantId:i.variantId||"",quantity:i.quantity}))};
       const {data:result,error}=await supabaseClient.functions.invoke("payuni",{body});
       if(error||!result?.fields){
@@ -127,6 +146,7 @@
         throw Error(info?.error||"無法確認訂單是否送出，請先查看會員訂單。");
       }
       sessionStorage.setItem(pendingKey,JSON.stringify({uid:user.id,number:result.orderNumber,cart:JSON.stringify(items)}));
+      try{if(choice)await window.freaCheckoutAddress.persist(choice,shipping)}catch{}
       const post=document.createElement("form");post.method="POST";post.action="https://api.payuni.com.tw/api/upp";
       for(const name of ["MerID","Version","EncryptInfo","HashInfo"]){
         const input=document.createElement("input");input.type="hidden";input.name=name;input.value=result.fields[name];post.append(input);
