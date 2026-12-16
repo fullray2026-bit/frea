@@ -243,7 +243,7 @@
     try { await window.FreaAddressBook.member(client,user,deliveryForm); } catch { message("deliveryMessage","常用地址暫時無法載入，請重新整理。","error"); }
     await loadStoreDelivery(user,profile);
     await renderOrders();
-    activateTab("profile");
+    activateTab(query.get("tab")==="orders"?"orders":"profile");
     show("member", false);
   }
 
