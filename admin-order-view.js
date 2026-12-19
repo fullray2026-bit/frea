@@ -30,8 +30,9 @@ function payment(o,status){
  const personalMethod=({bank_transfer:"銀行轉帳",fukuoka_bank_atm:"福岡銀行 ATM"})[o.payment_method];
  const method=gateway?"PAYUNi・"+(o.payuni_method||(o.payuni_group_ref?"ATM 合併付款":"ATM 轉帳")):(personalMethod||"");
  const badge='<span class="order-state is-'+tone+'">'+esc(labels[o.status]||status)+'</span>';
- const info=method?'<span class="order-method">'+esc(method)+'</span>':"";
  const extra=o.payuni_paid_at&&["processing","shipped","completed"].includes(o.status)?'<span class="order-state is-paid">已收款</span>':"";
+ const showMethod=tone==="paid"||!!extra;
+ const info=showMethod&&method?'<span class="order-method">'+esc(method)+'</span>':"";
  const summary=(extra?'<div>'+badge+'</div>':"")+'<span class="order-payment">'+(extra||badge)+info+'</span>';
  const details=gateway?'<div class="order-payment-detail"><strong>'+esc(method)+'</strong>'+
  (o.payuni_group_ref?'<span>合併單號 '+esc(o.payuni_group_ref)+'</span>':"")+
