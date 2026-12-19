@@ -94,8 +94,24 @@
   let bankRateTitle = "台銀最新牌告，僅供參考。點擊查看來源。";
   let reverseBankRateText = "台灣銀行即時匯率：讀取中…";
   let reverseBankRateTitle = "依日幣現金賣出牌告倒數換算，僅供參考。";
+  let spotSuggestion = "";
+  let spotCaption = "台銀日圓即期賣出讀取中，可手動輸入";
   function renderBankRate() {
-    document.querySelectorAll("#botJpyRate, [data-bot-jpy-rate]").forEach(label => {
+    document.querySelectorAll("[data-bot-jpy-rate]").forEach(label => {
+      const card=label.closest("[data-personal-id]");
+      const input=card?.querySelector("[data-quote-rate]");
+      if(!input)return;
+      const eligible=input.hasAttribute("data-auto-spot");
+      if(eligible && spotSuggestion && !input.value && !input.dataset.manual && !input.validity.badInput){
+        input.value=spotSuggestion;
+        recalculatePersonalQuote(card);
+      }
+      label.textContent=spotCaption;
+      label.title="查看臺灣銀行牌告";
+      const hint=card.querySelector("[data-spot-hint]");
+      if(hint)hint.textContent=input.dataset.manual?"手動設定":!eligible?"原單匯率保留":input.value?"已自動帶入，可手動修改":"請確認匯率後再儲存";
+    });
+    document.querySelectorAll("#botJpyRate").forEach(label => {
       label.textContent = bankRateText;
       label.title = bankRateTitle;
     });
@@ -107,6 +123,8 @@
   async function refreshBankRate() {
     if (bankRateLoading) return;
     bankRateLoading = true;
+    spotSuggestion="";
+    spotCaption="台銀日圓即期賣出讀取中，可手動輸入";
     bankRateText = "台銀日幣現金賣出：讀取中…";
     reverseBankRateText = "台灣銀行即時匯率：讀取中…";
     renderBankRate();
@@ -117,11 +135,16 @@
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 15000); })
       ]);
       if (error || !data || !Number.isFinite(data.rate) || data.rate <= 0) throw error || new Error("Invalid rate");
+      if(Number.isFinite(data.spot_sell) && data.spot_sell>0 && data.spot_sell<1 && data.quoted_at){
+        spotSuggestion=(data.spot_sell+0.03).toFixed(4);
+        spotCaption="台銀日圓即期賣出 "+data.spot_sell.toFixed(4)+" ＋ 0.03 ＝ "+spotSuggestion+"（"+data.quoted_at+" 台灣時間）";
+      }else spotCaption="無法取得台銀即期賣出，請查看牌告並手動輸入";
       bankRateText = "台銀日幣現金賣出 " + data.rate.toFixed(4) + "（" + data.quoted_at + " 台灣時間）";
       reverseBankRateText = "台灣銀行：1 TWD ≈ " + (1 / data.rate).toFixed(4) + " JPY（現金賣出換算；" + data.quoted_at + " 台灣時間）";
       reverseBankRateTitle = "台灣銀行日幣現金賣出 " + data.rate.toFixed(4) + " TWD／JPY；以 1 ÷ 牌告匯率換算。最新牌告僅供參考，報價匯率請自行設定。";
       bankRateTitle = "1 JPY = " + data.rate + " TWD；台銀最新牌告，僅供參考。點擊查看來源。";
     } catch (_) {
+      spotCaption="無法取得台銀即期賣出，請查看牌告並手動輸入";
       bankRateText = "台銀匯率暫時無法取得｜查看來源";
       reverseBankRateText = "台灣銀行匯率暫時無法取得｜查看來源";
       reverseBankRateTitle = "請點擊查看台灣銀行最新牌告。";
@@ -843,6 +866,7 @@
       const quote = request.quote_details && typeof request.quote_details === "object" ? request.quote_details : {};
       const japan = request.service_direction === 'tw_to_jp';
       const source = japan ? 'TWD' : 'JPY', currency = japan ? 'JPY' : 'TWD';
+      const autoSpot = !japan && ["new","reviewing"].includes(request.status) && request.quote_amount==null && (quote.exchange_rate==null || quote.exchange_rate==="");
       const origin = japan ? '台灣' : '日本', destination = japan ? '日本' : '台灣';
       const address = request.delivery_address || {};
       const unitPrices = Array.isArray(quote.unit_prices) ? quote.unit_prices : [];
@@ -867,7 +891,7 @@
         '<div class="personal-quote-row personal-quote-head"><span>商品</span><span>數量</span><span>商品單價／幣別</span><span>小計／操作</span></div>' +
         items.map((item,index)=>personalItemRow(item,index,unitPrices[index],quote.unit_currencies?.[index] || source)).join('') +
         '</div><button type="button" class="product-cancel personal-add-item" data-add-personal-item>＋ 新增商品</button><div class="personal-quote-costs">' +
-        '<label>匯率（' + source + ' → ' + currency + '）<input data-quote-rate type="number" min="0" step="0.0001" value="' + escapeHtml(quote.exchange_rate ?? "") + '" placeholder="' + (japan ? '例如 4.5' : '例如 0.22') + '"></label>' +
+        '<label>匯率（' + source + ' → ' + currency + '）<input data-quote-rate ' + (autoSpot?'data-auto-spot ':'') + 'type="number" min="0" step="0.0001" value="' + escapeHtml(quote.exchange_rate ?? "") + '" placeholder="' + (japan ? '例如 4.5' : '例如 0.22') + '"></label>' +
         '<label>' + origin + '國內運費（' + source + '）<input data-quote-domestic type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'domestic_shipping_twd' : 'domestic_shipping_jpy'] ?? "") + '" placeholder="0"></label>' +
         '<label>關稅及手續費（' + currency + '）<input data-quote-fees type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'duties_and_fees_jpy' : 'duties_and_fees_twd'] ?? "") + '" placeholder="0"></label>' +
         '<label>國際運費（' + currency + '）<input data-quote-international type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'international_shipping_jpy' : 'international_shipping_twd'] ?? "") + '" placeholder="0"></label>' +
@@ -875,7 +899,7 @@
         '<label>其他（' + currency + '）<input data-quote-other type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'other_fees_jpy' : 'other_fees_twd'] ?? '') + '" placeholder="0"></label>' +
         '<label>減項說明<input data-quote-deduction-label type="text" maxlength="120" placeholder="例如：運費折抵、手續費優惠" value="' + escapeHtml(quote.deduction_label || '') + '"></label><label>減項金額<div class="personal-unit-currency"><select data-quote-deduction-currency aria-label="減項幣別">' + ['TWD','JPY'].map(c=>'<option value="'+c+'"'+((quote.deduction_currency || currency)===c?' selected':'')+'>'+c+'</option>').join('') + '</select><input data-quote-deduction type="number" min="0" step="1" placeholder="0" value="' + escapeHtml(quote.deduction_amount ?? '') + '"></div></label>' +
         '<label class="personal-quote-total">總金額（' + currency + '）<output data-quote-total>NT$0</output></label></div>' +
-        (japan ? '<p class="admin-order-meta"><a data-bot-twd-jpy-rate href="https://rate.bot.com.tw/xrt?Lang=zh-TW" target="_blank" rel="noopener noreferrer" aria-live="polite" style="color:#8b7561">台灣銀行即時匯率：讀取中…</a></p>' : '<p class="admin-order-meta"><a data-bot-jpy-rate href="https://rate.bot.com.tw/xrt?Lang=zh-TW" target="_blank" rel="noopener noreferrer" aria-live="polite" style="color:#8b7561">台銀日幣現金賣出：讀取中…</a></p>') +
+        (japan ? '<p class="admin-order-meta"><a data-bot-twd-jpy-rate href="https://rate.bot.com.tw/xrt?Lang=zh-TW" target="_blank" rel="noopener noreferrer" aria-live="polite" style="color:#8b7561">台灣銀行即時匯率：讀取中…</a></p>' : '<p class="admin-order-meta"><a data-bot-jpy-rate href="https://rate.bot.com.tw/xrt?Lang=zh-TW" target="_blank" rel="noopener noreferrer" aria-live="polite" style="color:#8b7561">台銀日圓即期賣出讀取中</a> <span data-spot-hint></span></p>') +
         '<p class="admin-order-meta">計算方式：（換匯商品小計＋' + origin + '國內運費－同幣別減項）× 匯率＋免換匯商品小計＋關稅及手續費＋國際運費＋' + destination + '國內運費＋其他－結算幣別減項</p></div>' +
         '<div class="admin-order-controls personal-order-controls"><label>處理狀態<select data-personal-status>' +
         personalStatusOptions(request.status).replace('日本已下單', japan ? '台灣已下單' : '日本已下單') + '</select></label><button type="button" data-preview-personal>報價單預覽</button><label>後台備註<textarea data-personal-note rows="1" placeholder="僅供管理使用">' +
@@ -927,6 +951,12 @@
     if(!saveMessage){saveMessage=document.createElement("p");saveMessage.className="personal-save-message";saveMessage.setAttribute("role","alert");saveMessage.tabIndex=-1;saveMessage.style.cssText="grid-column:1/-1;margin:5px 0 0;font-size:13px;color:#a33f35;white-space:normal";card.querySelector(".personal-order-controls").append(saveMessage);}
     saveMessage.textContent="";
     if(!window.FreaPersonalQuote.validate(card,true)) return;
+    const calc=window.FreaPersonalQuote.read(card);
+    if(!calc.japan && calc.subtotal+calc.domestic>calc.sourceDeduction && calc.rate<=0){
+      saveMessage.textContent="請輸入大於 0 的日圓計價匯率，或等候台銀牌告載入。";
+      card.querySelector("[data-quote-rate]").focus();
+      return;
+    }
     recalculatePersonalQuote(card);
     const unitPrices = [...card.querySelectorAll("[data-quote-unit]")].map(input => Math.max(0, Math.round(Number(input.value) || 0)));
     const japan = card.dataset.serviceDirection === 'tw_to_jp';
@@ -1425,6 +1455,11 @@
     if (button) savePersonalRequest(button.closest(".admin-order"));
   });
   byId("personalCards").addEventListener("input", event => {
+    if(event.target.matches("[data-quote-rate]")){
+      event.target.dataset.manual="true";
+      const hint=event.target.closest("[data-personal-id]")?.querySelector("[data-spot-hint]");
+      if(hint)hint.textContent="手動設定";
+    }
     if (!event.target.matches("[data-item-quantity],[data-quote-deduction],[data-quote-deduction-currency],[data-quote-currency],[data-quote-unit],[data-quote-rate],[data-quote-domestic],[data-quote-fees],[data-quote-international],[data-quote-taiwan],[data-quote-other]")) return;
     recalculatePersonalQuote(event.target.closest(".admin-order"));
   });
