@@ -30,7 +30,7 @@
 #checkoutSuccess dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0}
 #checkoutSuccess dt{color:#796553;flex:none}
 #checkoutSuccess dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-#resultAmount{font-weight:600}
+#resultAmount{font-weight:600}#successOrderNumber{white-space:pre-line}
 #resultMark{display:grid;place-items:center;border-radius:50%;width:48px;height:48px;margin:0 auto 16px;color:#71563e;background:#f5ede4;font-size:24px}
 #checkoutSuccess[data-state="paid"] #resultMark{background:#e6efe7;color:#346145}
 .result-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
@@ -146,9 +146,20 @@
           show("unknown","i","請至會員中心查看","請使用下單時的帳號登入，確認訂單狀態。若已轉帳，請勿再次付款。");return;
         }
         for(let n=0;n<5;n++){
-          const {data,error}=await supabaseClient.from("orders").select("payuni_paid_at,status,total_amount,currency").eq("user_id",user.id).eq("order_number",saved.number).maybeSingle();
-          if(error||!data)throw Error();
-          document.getElementById("successOrderNumber").textContent=saved.number;
+          const q=supabaseClient.from("orders").select("order_number,payuni_paid_at,status,total_amount,currency").eq("user_id",user.id);
+          const {data:rows,error}=await (saved.groupRef?q.eq("payuni_group_ref",saved.groupRef):q.eq("order_number",saved.number));
+          if(error||!rows?.length||!rows.some(r=>r.order_number===saved.number))throw Error();
+          const data={...rows[0]};
+          if(saved.groupRef){
+            if(rows.length!==saved.count||rows.some(r=>r.currency!=="TWD"))throw Error();
+            data.total_amount=rows.reduce((s,r)=>s+Number(r.total_amount),0);
+            if(data.total_amount!==saved.amount)throw Error();
+            data.payuni_paid_at=rows.every(r=>r.payuni_paid_at);
+            data.status=rows.some(r=>r.status==="cancelled")?"cancelled":data.payuni_paid_at?"paid":"pending_payment";
+            panel.querySelector(".checkout-kicker").textContent="合併付款 · "+rows.length+" 筆";
+            document.getElementById("resultAmount").previousElementSibling.textContent="合併金額";
+          }
+          document.getElementById("successOrderNumber").textContent=rows.map(r=>r.order_number).join("\n");
           document.getElementById("resultAmount").textContent=money(data.total_amount,data.currency);
           panel.querySelector("dl").hidden=false;
           if(data.status==="cancelled"){show("cancelled","–","訂單已取消","若您已轉帳，請提供訂單編號聯絡客服。");return;}
