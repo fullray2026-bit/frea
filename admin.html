@@ -110,7 +110,7 @@
 }
 </style><link rel="stylesheet" href="admin-inventory.css?v=20261127-3">
 <link rel="stylesheet" href="admin-stock-layout.css?v=aligned-details-20261128-1">
-<link rel="stylesheet" href="admin-order-view.css?v=horizontal-receipts-20261128-1"><link rel="stylesheet" href="admin-personal-view.css?v=item-delete-20261130-1"><style>.cost-saved-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#costListMessage{margin:8px 0;font-size:12px}#costListMessage[hidden]{display:none}#costListMessage.error{color:#a3352b}</style><link rel="stylesheet" href="admin-cost-layout.css?v=single-row-20261130-1"><link rel="stylesheet" href="admin-inventory-tools.css?v=20261128-1"><style id="compact-overview">
+<link rel="stylesheet" href="admin-order-view.css?v=order-payment-20261219-2"><link rel="stylesheet" href="admin-personal-view.css?v=item-delete-20261130-1"><style>.cost-saved-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#costListMessage{margin:8px 0;font-size:12px}#costListMessage[hidden]{display:none}#costListMessage.error{color:#a3352b}</style><link rel="stylesheet" href="admin-cost-layout.css?v=single-row-20261130-1"><link rel="stylesheet" href="admin-inventory-tools.css?v=20261128-1"><style id="compact-overview">
 .admin-main:has([data-admin-panel="overview"]:not([hidden])){padding:20px 28px}
 .admin-main:has([data-admin-panel="overview"]:not([hidden])) .admin-topbar{margin-bottom:8px}
 .admin-main:has([data-admin-panel="overview"]:not([hidden])) .admin-eyebrow{display:none}
@@ -367,7 +367,7 @@
         </section>
 
         <section class="admin-view" data-admin-panel="orders" hidden>
-          <div class="admin-toolbar"><input id="orderSearch" type="search" placeholder="搜尋訂單編號、姓名或手機"><select id="orderStatusFilter"><option value="">全部狀態</option><option value="pending_payment">待匯款</option><option value="payment_review">待核款</option><option value="paid">已收款</option><option value="processing">備貨中</option><option value="shipped">已出貨</option><option value="completed">已完成</option><option value="cancelled">已取消</option></select><span id="orderCount"></span></div>
+          <div class="admin-toolbar"><input id="orderSearch" type="search" placeholder="搜尋訂單編號、姓名或手機"><select id="orderStatusFilter"><option value="">全部狀態</option><option value="pending_payment">待付款</option><option value="payment_review">待核款</option><option value="paid">已收款</option><option value="processing">備貨中</option><option value="shipped">已出貨</option><option value="completed">已完成</option><option value="cancelled">已取消</option></select><span id="orderCount"></span></div>
           <div id="orderCards" class="admin-orders"></div>
         </section>
 
@@ -473,7 +473,7 @@
   <script src="admin-lifestyle-gallery.js?v=20261108-all-products"></script>
   <script src="admin-merchandising.js?v=master-actions-20261206-4"></script>
   <script src="admin-product-extract.js?v=20261003-translate"></script>
-  <script src="admin-procurement.js?v=personal-payment-states-20261128-1"></script><script src="admin-purchase-view.js?v=purchase-use-20261219-1"></script><script src="admin-purchase-links-core.js?v=purchase-use-20261219-1"></script><script src="admin-purchase-links.js?v=purchase-use-20261219-1"></script><script src="admin-receipt-editor.js?v=purchase-use-20261219-1"></script><script src="admin-inventory-core.js?v=purchase-use-20261219-1"></script><script src="admin-inventory-tools.js?v=20261128-1"></script><script src="admin-inventory.js?v=purchase-use-20261219-1"></script><script src="admin-order-view.js?v=horizontal-receipts-20261128-1"></script><script src="admin-personal-view.js?v=four-fixes-20261128-1"></script><script src="admin-cost-list.js?v=20261128-1"></script><script src="admin-cost-layout.js?v=single-row-20261130-1"></script><script src="admin-fulfillment-core.js?v=personal-payment-states-20261128-1"></script><script src="admin-overview.js?v=personal-payment-states-20261128-1"></script><script src="admin-receipt-notes.js?v=20261130-1"></script><script src="admin.js?v=purchase-use-20261219-1-combined"></script>
+  <script src="admin-procurement.js?v=personal-payment-states-20261128-1"></script><script src="admin-purchase-view.js?v=purchase-use-20261219-1"></script><script src="admin-purchase-links-core.js?v=purchase-use-20261219-1"></script><script src="admin-purchase-links.js?v=purchase-use-20261219-1"></script><script src="admin-receipt-editor.js?v=purchase-use-20261219-1"></script><script src="admin-inventory-core.js?v=purchase-use-20261219-1"></script><script src="admin-inventory-tools.js?v=20261128-1"></script><script src="admin-inventory.js?v=purchase-use-20261219-1"></script><script src="admin-order-view.js?v=order-payment-20261219-2"></script><script src="admin-personal-view.js?v=four-fixes-20261128-1"></script><script src="admin-cost-list.js?v=20261128-1"></script><script src="admin-cost-layout.js?v=single-row-20261130-1"></script><script src="admin-fulfillment-core.js?v=personal-payment-states-20261128-1"></script><script src="admin-overview.js?v=personal-payment-states-20261128-1"></script><script src="admin-receipt-notes.js?v=20261130-1"></script><script src="admin.js?v=order-payment-20261219-2"></script>
   <script src="admin-payment-proof.js?v=20260910-1"></script>
 </body>
 </html>
