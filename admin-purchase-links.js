@@ -16,12 +16,12 @@ function cell(order){
  const s=summary(order);
  const extra=(s.pending?'<small class="receipt-link-pending">待對應 '+s.pending+' 筆</small>':"")+(s.stale?'<small class="receipt-link-pending">待核對 '+s.stale+' 筆</small>':"");
  if(s.numbers.length)return '<div class="receipt-order-numbers">'+link(s.numbers[0])+(s.numbers.length>1?'<details class="receipt-more-orders"><summary>＋'+(s.numbers.length-1)+' 筆</summary><div>'+s.numbers.slice(1).map(link).join("")+'</div></details>':"")+'</div>'+extra+(s.stock?'<small class="receipt-link-muted">另有補庫存</small>':"");
- return (s.stock?'<span>補庫存</span>':s.pending||s.stale?"":'<span class="receipt-link-muted">試喝／費用</span>')+extra;
+ return (s.stock?'<span>補庫存</span>':s.pending||s.stale?"":'<span class="receipt-link-muted">樣品／費用</span>')+extra;
 }
 function lineText(item,order){
  const s=summary({...order,purchase_order_items:[item]});
  if(!loaded)return "載入中";
- return s.numbers.map(d=>d.number).join("；")+(s.stock?(s.numbers.length?"；另有補庫存":"補庫存"):"")+(s.pending?(s.numbers.length||s.stock?"；":"")+"待對應":"")+(s.stale?"；待核對":"")||"試喝／費用";
+ return s.numbers.map(d=>d.number).join("；")+(s.stock?(s.numbers.length?"；另有補庫存":"補庫存"):"")+(s.pending?(s.numbers.length||s.stock?"；":"")+"待對應":"")+(s.stale?"；待核對":"")||"樣品／費用";
 }
 function selectedLine(){return (data.purchaseOrders||[]).find(o=>o.id===currentOrder)?.purchase_order_items.find(i=>i.id===$("purchaseLinkLine").value);}
 function currentTarget(){return C.sources(data).get($("purchaseLinkTarget").value);}
@@ -30,7 +30,7 @@ function alertMessage(s,isError=false){$("purchaseLinkMessage").textContent=s;$(
 function renderLine(){
  const i=selectedLine();if(!i)return;const o=(data.purchaseOrders||[]).find(o=>o.id===currentOrder),s=summary({...o,purchase_order_items:[i]}).lines[0];
  const key=$("purchaseLinkTarget").value,pb=binding("purchase",i.id),all=C.sources(data);
- $("purchaseLinkInfo").textContent=(i.personal_snapshot?.name||i.product_master?.name||"商品")+" ｜"+(i.receipt_specification??i.personal_snapshot?.specification??i.product_master?.specification??"規格待確認")+" ｜進貨 "+num(i.quantity)+"，尚未分配 "+num(s.remaining);
+ $("purchaseLinkInfo").textContent=(i.purchase_name||i.personal_snapshot?.name||i.product_master?.name||"商品")+" ｜"+(i.receipt_specification??i.personal_snapshot?.specification??i.product_master?.specification??"規格待確認")+" ｜進貨 "+num(i.quantity)+"，尚未分配 "+num(s.remaining);
  $("purchaseLinkRows").innerHTML=allocations.filter(a=>a.purchase_item_id===i.id).map(a=>{
   const d=targetFor(a),valid=s.links.some(l=>l.id===a.id);
   return '<tr><td><span class="receipt-full-order">'+esc(d?.number||"來源已移除")+'</span><small>'+esc(d?.name||"")+'｜'+esc(d?.specification||"")+'</small></td><td>'+num(a.quantity)+'</td><td>'+num(a.order_quantity)+'</td><td>'+(valid?"已對應":"待核對")+'</td><td><button type="button" data-edit-allocation="'+a.id+'">編輯</button><button type="button" data-remove-allocation="'+a.id+'">移除</button></td></tr>';
@@ -45,7 +45,7 @@ function renderLine(){
  }).sort((a,b)=>a.number.localeCompare(b.number)).map(d=>'<option value="'+esc(d.type+":"+d.key)+'">'+esc(d.number+"｜"+d.name+"｜"+d.specification)+'</option>').join("");
  if(all.has(key))$("purchaseLinkTarget").value=key;
  $("purchaseLinkSave").disabled=!!s.expense;
- if(s.expense)alertMessage("此行為試喝／費用，保留成本紀錄，不對應客戶商品。");
+ if(s.expense)alertMessage("此行為樣品／費用，保留成本紀錄，不對應客戶商品。");
 }
 function defaults(){
  const i=selectedLine(),d=currentTarget();if(!i||!d)return;
@@ -65,9 +65,9 @@ async function open(po,item){
  currentOrder=po;editing=null;
  $("purchaseLinkTitle").textContent=o.order_number+"｜對應訂單";
  $("purchaseLinkForm").reset();$("purchaseLinkForm").dataset.id="";
- $("purchaseLinkLine").innerHTML=o.purchase_order_items.map(i=>'<option value="'+i.id+'">'+esc(i.personal_snapshot?.name||i.product_master?.name||"商品")+' × '+num(i.quantity)+'</option>').join("");
+ $("purchaseLinkLine").innerHTML=o.purchase_order_items.map(i=>'<option value="'+i.id+'">'+esc(i.purchase_name||i.personal_snapshot?.name||i.product_master?.name||"商品")+' × '+num(i.quantity)+'</option>').join("");
  if(item)$("purchaseLinkLine").value=item;
- renderLine();alertMessage("選擇訂單商品後，確認兩側規格與數量再儲存。");$("purchaseLinkDialog").showModal();
+ alertMessage("選擇訂單商品後，確認兩側規格與數量再儲存。");renderLine();$("purchaseLinkDialog").showModal();
 }
 async function reload(){await handlers.refresh?.();await refresh();if($("purchaseLinkDialog").open){renderLine();defaults();}}
 window.FreaPurchaseRelations={

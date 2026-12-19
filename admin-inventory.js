@@ -37,7 +37,7 @@ function render(){
  }).join(""):'<tr><td colspan="8">沒有符合的常態商品。</td></tr>';
  const sourceFilter=$("inventorySourceFilter").value;
  const src=result.sources.filter(s=>!s.cancelled&&(s.number+" "+s.name+" "+(s.spec||"")).toLowerCase().includes(term)&&(!sourceFilter||sourceFilter==="unmapped"&&!s.valid||sourceFilter===s.type));
- $("inventorySources").innerHTML=src.map(s=>'<article><strong>'+esc(s.number)+' ｜'+esc(s.date)+' ｜'+({purchase:"進貨",order:"一般訂單",personal:"代購訂單"}[s.type])+'</strong><p>'+esc(s.name)+' ｜'+esc(s.spec||"依主檔／待確認規格")+' × '+num(s.quantity)+'</p><p>'+(!s.valid?"待對應／來源已變更":s.binding.purpose!=="sale"?"已排除："+({sample:"試喝／公司用途",expense:"運費／包材／費用"}[s.binding.purpose]):esc(skuText(skus.find(k=>k.id===s.binding.sku_id)))+' ｜換算 '+num(s.binding.quantity_factor)+(s.type==="purchase"?' ｜已到貨 '+num(s.receivedQuantity??s.binding.received_quantity)+'／'+num(s.quantity):""))+'</p><button type="button" data-inventory-map="'+esc(s.type+":"+s.key)+'">'+(s.valid?"編輯對應／到貨":"設定規格對應")+'</button><details><summary>來源備註</summary><p>'+esc(s.notes)+'</p></details></article>').join("")||"<p>沒有符合條件的來源。</p>";
+ $("inventorySources").innerHTML=src.map(s=>'<article><strong>'+esc(s.number)+' ｜'+esc(s.date)+' ｜'+({purchase:"進貨",order:"一般訂單",personal:"代購訂單"}[s.type])+'</strong><p>'+esc(s.name)+' ｜'+esc(s.spec||"依主檔／待確認規格")+' × '+num(s.quantity)+'</p><p>'+(!s.valid?"待對應／來源已變更":s.binding.purpose!=="sale"?"已排除："+({sample:"樣品／公司用途",expense:"運費／包材／費用"}[s.binding.purpose]):esc(skuText(skus.find(k=>k.id===s.binding.sku_id)))+' ｜換算 '+num(s.binding.quantity_factor)+(s.type==="purchase"?' ｜已到貨 '+num(s.receivedQuantity??s.binding.received_quantity)+'／'+num(s.quantity):""))+'</p><button type="button" data-inventory-map="'+esc(s.type+":"+s.key)+'">'+(s.valid?"編輯對應／到貨":"設定規格對應")+'</button><details><summary>來源備註</summary><p>'+esc(s.notes)+'</p></details></article>').join("")||"<p>沒有符合條件的來源。</p>";
  $("inventoryAdjustmentSku").innerHTML='<option value="">選擇規格</option>'+result.rows.map(s=>'<option value="'+s.id+'">'+esc(skuText(s))+'</option>').join("");
  $("inventoryHistory").innerHTML=history.slice(-100).reverse().map(h=>'<tr><td>'+esc(new Date(h.created_at).toLocaleString("zh-TW",{timeZone:"Asia/Tokyo"}))+'</td><td>'+esc(({inventory_bindings:"對應／到貨",inventory_adjustments:"庫存調整",inventory_skus:"新增規格",purchase_orders:"購買收據正式登錄",purchase_order_items:"進貨明細／到貨",purchase_order_allocations:"訂單對應（不調整庫存）"})[h.entity]||h.entity)+'</td><td><details><summary>查看變更</summary><pre>'+esc(JSON.stringify({之前:h.before_value,之後:h.after_value},null,2))+'</pre></details></td></tr>').join("");
 }
@@ -62,7 +62,7 @@ function openMap(key){
  else {const matches=masters.filter(m=>m.name===s.name);if(matches.length===1)$("inventoryMapMaster").value=matches[0].id;}
  updateSkuOptions(existing?.id);
  if(direct)$("inventoryNewSpec").readOnly=true;
- $("inventoryPurpose").value=b?.purpose||"sale";$("inventoryFactor").value=b?.quantity_factor||1;
+ $("inventoryPurpose").value=s.procurementUse?["selection_sample","marketing_sample"].includes(s.procurementUse)?"sample":s.procurementUse==="supplies"?"expense":"sale":b?.purpose||"sale";$("inventoryPurpose").disabled=!!s.procurementUse;$("inventoryFactor").value=b?.quantity_factor||1;
  $("inventoryReceived").value=s.receivedQuantity??b?.received_quantity??0;$("inventoryReceived").max=s.quantity;
  $("inventoryReceiptFields").hidden=s.type!=="purchase";
  $("inventoryReceivedOn").value=s.receivedOn||b?.received_on||today();$("inventoryMapNote").value=b?.note||"";
