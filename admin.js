@@ -174,7 +174,7 @@
       client.from("member_addresses").select("user_id,recipient_name,recipient_phone,postal_code,address,is_default").eq("is_default", true),
       client.from("ezway_profiles").select("user_id,real_name,mobile"),
       loadOverviewRows("orders","id,user_id,order_number,status,currency,total_amount,created_at,updated_at,recipient_name,recipient_phone,postal_code,shipping_address,payment_proof_name,payment_proof_path,payuni_group_ref,payuni_group_trade_no,payuni_ref,payuni_trade_no,payuni_method,payuni_paid_at,admin_note,tracking_number,order_items(id,product_name,specification,quantity,unit_price,line_total,item_type)"),
-      loadOverviewRows("personal_shopping_requests","id,request_number,user_id,customer_name,email,phone,line_id,note,items,status,quote_amount,quote_details,service_direction,contact_language,quote_currency,delivery_address,payment_method,admin_note,created_at,updated_at"),
+      loadOverviewRows("personal_shopping_requests","id,request_number,user_id,customer_name,email,phone,line_id,note,items,status,quote_amount,quote_details,service_direction,contact_language,quote_currency,delivery_address,payment_method,admin_note,created_at,updated_at,payuni_group_ref,payuni_group_trade_no,payuni_method,payuni_paid_at,atm_unpaid_verified"),
       client.from("products").select("*,product_variants(id,option_value,sku,image_url,stock_quantity,sort_order,is_active)").order("brand_code").order("sort_order").order("created_at"),
       client.from("product_master").select("*").order("created_at", { ascending: false }),
       client.from("cost_scenarios").select("*").order("created_at", { ascending: false }),
@@ -1423,6 +1423,20 @@
   byId("personalCards").addEventListener("click", event => {
     const card=event.target.closest('[data-personal-id]');
     if(!card)return;
+    const verifyATM=event.target.closest('[data-verify-unpaid]');
+    if(verifyATM){
+      const r=personalRequests.find(x=>String(x.id)===card.dataset.personalId);
+      if(!r||r.status!=="purchased"||r.payuni_group_ref||r.payuni_paid_at)return;
+      const enable=!r.atm_unpaid_verified;
+      if(!window.confirm(r.request_number+" ｜ "+formatMoney(r.quote_amount,"TWD")+"\n"+(enable?"已核對銀行、匯款及其他收款紀錄，確認尚未收款並開放 PAYUNi 付款？":"停止開放這筆訂單付款？")))return;
+      verifyATM.disabled=true;
+      client.from("personal_shopping_requests").update({atm_unpaid_verified:enable}).eq("id",r.id).eq("status","purchased")
+        .eq("updated_at",r.updated_at).is("payuni_group_ref",null).select("id").single()
+        .then(async({data,error})=>{if(error||!data){verifyATM.disabled=false;window.alert("訂單已變動或更新失敗，請重新整理後核對。");return;}await loadData();});
+      return;
+    }
+    const copyPS=event.target.closest("[data-copy-trade]");
+    if(copyPS){navigator.clipboard.writeText(copyPS.dataset.copyTrade).then(()=>copyPS.textContent="已複製").catch(()=>window.alert("請手動複製交易編號"));return;}
     if(event.target.closest('[data-personal-detail]'))return window.FreaPersonalView.toggle(card,false);
     if(event.target.closest('[data-personal-edit]'))return window.FreaPersonalView.toggle(card,true);
     if(event.target.closest('[data-personal-cancel]')){window.FreaPersonalView.cancel(card);recalculatePersonalQuote(card);renderBankRate();return;}
