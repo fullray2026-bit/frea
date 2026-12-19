@@ -131,21 +131,44 @@
   }
 
   let paying=false;
+  const choices=()=>Array.from(byId("orderList").querySelectorAll("[data-combine]"));
+  function updateCombined(){
+    const inputs=choices(),selected=inputs.filter(b=>b.checked);
+    byId("combineBar").hidden=inputs.length<2;
+    for(const b of inputs){b.parentElement.hidden=inputs.length<2;if(inputs.length<2)b.checked=false;}
+    const all=byId("combineAll");
+    all.checked=inputs.length>0&&selected.length===inputs.length;
+    all.indeterminate=selected.length>0&&!all.checked;
+    byId("combineAmount").textContent=selected.length+" 筆 · "+formatMoney(selected.reduce((a,b)=>a+Number(b.dataset.amount),0),"TWD");
+    byId("combinePay").disabled=paying||selected.length<2;
+  }
+  byId("combineAll").onchange=e=>{for(const b of choices())b.checked=e.target.checked;updateCombined()};
+  byId("orderList").addEventListener("change",updateCombined);
+  byId("combinePay").onclick=()=>payExisting(byId("combinePay"));
+  window.addEventListener("pageshow",event=>{if(event.persisted&&currentUser)renderOrders()});
   async function payExisting(button){
     if(paying||!currentUser)return;
-    const orderNumber=button.dataset.payOrder,amount=Number(button.dataset.amount),uid=currentUser.id;
-    if(button.dataset.started && !window.confirm("這筆訂單已進入過付款流程。如已取號，請使用原虛擬帳號，已付款請勿重複轉帳。仍要繼續嗎？"))return;
-    paying=true;
-    button.disabled=true;
-    button.textContent="連線中…";
+    const uid=currentUser.id,group=button.dataset.group;
+    const combined=button.id==="combinePay"||!!group;
+    const selected=group?Array.from(byId("orderList").querySelectorAll("[data-group]")).filter(b=>b.dataset.group===group):
+      combined?choices().filter(b=>b.checked):[button];
+    const numbers=selected.map(b=>b.dataset.combine||b.dataset.payOrder);
+    const amount=selected.reduce((sum,b)=>sum+Number(b.dataset.amount),0),orderNumber=numbers[0];
+    if(combined){
+      if(numbers.length<2){await renderOrders();return;}
+      const notice=group?"已有合併付款紀錄。若已取號，請使用原帳號，請勿重複付款。":"各筆運費維持不變。開始後將固定為同一組付款，無法再分開取號。";
+      if(!window.confirm("合併付款 · "+numbers.length+" 筆 ｜ "+formatMoney(amount,"TWD")+"\n\n"+numbers.join("\n")+"\n\n"+notice+"\n前往 PAYUNi？"))return;
+    }else if(button.dataset.started&&!window.confirm("這筆訂單已進入過付款流程。如已取號，請使用原虛擬帳號，已付款請勿重複轉帳。仍要繼續嗎？"))return;
+    const original=button.textContent;
+    paying=true;button.disabled=true;button.textContent="連線中…";
     try{
-      const {data,error}=await client.functions.invoke("payuni/existing",{body:{orderNumber,amount}});
-      if(error||!data?.fields||data.orderNumber!==orderNumber||uid!==currentUser?.id){
+      const {data,error}=await client.functions.invoke(combined?"payuni/combined":"payuni/existing",{body:combined?{orderNumbers:numbers,amount}:{orderNumber,amount}});
+      if(error||!data?.fields||uid!==currentUser?.id||(combined?(!data.groupRef||data.amount!==amount):data.orderNumber!==orderNumber)){
         const info=await error?.context?.json?.().catch(()=>null);
-        throw Error(info?.error||"無法開啟付款頁，請重新整理後確認訂單狀態。");
+        throw Error(info?.error||"無法開啟付款頁，請重新確認訂單狀態。");
       }
       button.dataset.started="1";
-      sessionStorage.setItem("frea-payuni-order",JSON.stringify({uid,number:orderNumber}));
+      sessionStorage.setItem("frea-payuni-order",JSON.stringify({uid,number:orderNumber,groupRef:data.groupRef,count:numbers.length,amount}));
       const form=document.createElement("form");
       form.method="POST";form.action="https://api.payuni.com.tw/api/upp";
       for(const name of ["MerID","Version","EncryptInfo","HashInfo"]){
@@ -153,11 +176,12 @@
         input.type="hidden";input.name=name;input.value=data.fields[name];form.append(input);
       }
       document.body.append(form);form.submit();form.remove();
-    }catch(e){window.alert(e.message||"暫時無法付款，請稍後重試。");}
-    finally{button.disabled=false;button.textContent="立即付款";paying=false;}
+    }catch(e){window.alert(e.message||"暫時無法付款，請稍後重試。");if(currentUser?.id===uid)await renderOrders();}
+    finally{button.disabled=false;button.textContent=original;paying=false;updateCombined();}
   }
 
   function showOrderDetails(event){
+    if(event.target.closest(".combine-check"))return;
     const pay=event.target.closest("[data-pay-order]");
     if(pay){if(event.type==="click")payExisting(pay);return;}
     if(event.type==="keydown"&&event.target.closest("button"))return;
@@ -183,16 +207,18 @@
     try{
       for(let i=0;i<rows.length;i+=60){
         const batch=rows.slice(i,i+60);
-        const {data,error}=await client.from("orders").select("id,status")
+        const {data,error}=await client.from("orders").select("id,status,payuni_ref,payuni_group_ref,payment_proof_path,total_amount")
           .eq("user_id",uid).in("id",batch.map(row=>row.dataset.memberOrderId))
           .abortSignal(AbortSignal.timeout?.(12000));
         if(error||!visible()||currentUser.id!==uid)return;
         for(const order of data||[]){
           const row=batch.find(r=>r.dataset.memberOrderId===String(order.id));
+          if(row?.isConnected&&order.status==="pending_payment"&&row.dataset.paymentKey!==paymentKey(order)){await renderOrders();return;}
           if(!row?.isConnected||order.status==="pending_payment"||!statuses[order.status])continue;
           const label=statuses[order.status];
           row.querySelector("[data-order-status]").textContent=label;
           row.querySelector("[data-pay-order]")?.remove();
+          row.querySelector(".combine-check")?.remove();updateCombined();
           row.removeAttribute("data-awaiting-payment");
           window.freaOrderDetails?.updateStatus?.(order.id,label);
         }
@@ -204,12 +230,14 @@
   document.addEventListener("visibilitychange",refreshPendingOrders);
   window.addEventListener("pageshow",refreshPendingOrders);
 
+  const paymentKey=o=>[o.payuni_group_ref||o.payuni_ref||"",o.total_amount,!!o.payment_proof_path].join("|");
   async function renderOrders() {
+    byId("combineBar").hidden=true;
     const target = byId("orderList");
     const owner=currentUser.id;
     const [orderResult, personalResult] = await Promise.all([
       client.from("orders")
-        .select("id,order_number,status,total_amount,currency,created_at,tracking_number,payment_proof_path,payuni_paid_at,payuni_trade_no,payuni_ref")
+        .select("id,order_number,status,total_amount,currency,created_at,tracking_number,payment_proof_path,payuni_paid_at,payuni_trade_no,payuni_ref,payuni_group_ref")
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false }),
       client.from("personal_shopping_requests")
@@ -246,9 +274,12 @@
         : "";
       const canPay=order.status==="pending_payment" && order.currency==="TWD" && Number.isSafeInteger(Number(order.total_amount)) && Number(order.total_amount)>0 && !order.payment_proof_path && !order.payuni_trade_no && !order.payuni_paid_at;
       const number=escapeHtml(order.order_number);
-      const pay=canPay?'<button type="button" class="order-pay" data-pay-order="'+number+'" data-amount="'+Number(order.total_amount)+'"'+(order.payuni_ref?' data-started="1"':'')+'>立即付款</button>':'';
-      return '<article class="member-order shop-order" '+(order.status==="pending_payment"?'data-awaiting-payment ':'')+'data-member-order-id="'+escapeHtml(order.id)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · <span data-order-status aria-live="polite">'+escapeHtml(statuses[order.status]||order.status)+'</span></small>'+tracking+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看明細 '+number+'">查看明細</button>'+pay+'</div></article>';
+      const group=escapeHtml(order.payuni_group_ref||"");
+      const pick=canPay&&!group&&!order.payuni_ref?'<label class="combine-check" hidden><input type="checkbox" data-combine="'+number+'" data-amount="'+Number(order.total_amount)+'" aria-label="選取訂單 '+number+'">加入合併付款</label>':'';
+      const pay=canPay?'<button type="button" class="order-pay" data-pay-order="'+number+'" data-amount="'+Number(order.total_amount)+'"'+(order.payuni_ref?' data-started="1"':'')+(group?' data-group="'+group+'">繼續合併付款':'>立即付款')+'</button>':'';
+      return '<article class="member-order shop-order" data-payment-key="'+escapeHtml(paymentKey(order))+'" '+(order.status==="pending_payment"?'data-awaiting-payment ':'')+'data-member-order-id="'+escapeHtml(order.id)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · <span data-order-status aria-live="polite">'+escapeHtml(statuses[order.status]||order.status)+'</span></small>'+tracking+pick+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看明細 '+number+'">查看明細</button>'+pay+'</div></article>';
     }).join("");
+    updateCombined();
   }
 
   async function loadMember(user) {
