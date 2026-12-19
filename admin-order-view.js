@@ -26,7 +26,7 @@ function payment(o,status){
  const trade=o.payuni_group_trade_no||o.payuni_trade_no;
  const gateway=!!(o.payuni_group_ref||o.payuni_ref||trade||o.payuni_paid_at);
  const labels={payment_received:"已收款",shipped_unpaid:"已出貨待付款",pending_payment:"待付款",payment_failed:"付款失敗",failed:"付款失敗",refunded:"已退款"};
- const tone=({payment_received:"paid",shipped_unpaid:"pending",pending_payment:"pending",payment_review:"pending",paid:"paid",cancelled:"cancel",payment_failed:"failed",failed:"failed",refunded:"refund"})[o.status]||"normal";
+ const tone=({payment_received:"paid",new:"new",reviewing:"reviewing",quoted:"quoted",confirmed:"confirmed",purchased:"purchased",completed:"completed",shipped:"shipped",processing:"processing",shipped_unpaid:"shipped_unpaid",payment_review:"payment_review",pending_payment:"pending",paid:"paid",cancelled:"cancel",payment_failed:"failed",failed:"failed",refunded:"refund"})[o.status]||"normal";
  const personalMethod=({bank_transfer:"銀行轉帳",fukuoka_bank_atm:"福岡銀行 ATM"})[o.payment_method];
  const method=gateway?"PAYUNi・"+(o.payuni_method||(o.payuni_group_ref?"ATM 合併付款":"ATM 轉帳")):(personalMethod||"");
  const badge='<span class="order-state is-'+tone+'">'+esc(labels[o.status]||status)+'</span>';
