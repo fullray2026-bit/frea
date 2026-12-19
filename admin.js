@@ -18,7 +18,7 @@
   const titles = { merchCategories:"分類管理",merchActivities:"活動管理", overview: "管理總覽", members: "會員管理", orders: "訂單管理", personal: "代購訂單管理", master: "商品主檔", costs: "商品成本試算", purchases: "進貨管理", inventory: "常態商品庫存", products: "商品管理", fbGroup: "社團喊單管理" };
   const brandLabels = { catalog: "依商品主檔分類", kayanoya: "茅乃舍", kinto: "KINTO", kajidonya: "家事問屋", akomeya: "AKOMEYA TOKYO", "fukuoka-coffee": "福岡咖啡精選", "lifestyle-picks": "生活雜貨精選" };
   const statusLabels = {
-    pending_payment: "待匯款",
+    pending_payment: "待付款",
     payment_review: "待核款",
     paid: "已收款",
     processing: "備貨中",
@@ -1139,7 +1139,7 @@
       return;
     }
     target.innerHTML = window.FreaOrderView.render(filtered,{profiles,purchaseOrders,relations:window.FreaPurchaseRelations,inventory:window.FreaInventory?.editorData(),masters:masterProducts,money:formatMoney,day:overviewDay,labels:statusLabels,statusOptions});
-    for(const card of target.querySelectorAll("[data-order-id]")){const o=filtered.find(x=>String(x.id)===card.dataset.orderId);if(!o?.payuni_ref&&!o?.payuni_group_ref)continue;const trade=o.payuni_group_trade_no||o.payuni_trade_no;const info=document.createElement("p");info.className="admin-order-meta";info.textContent="PAYUNi ｜ "+(o.payuni_group_ref?"合併單號 "+o.payuni_group_ref+" ｜ ":"")+(trade?"已收款 ｜ "+o.payuni_method+" ｜ 交易編號 "+trade:"尚未確認收款");card.prepend(info);}
+
   }
 
   async function deleteOrder(card) {
@@ -1361,6 +1361,14 @@
   byId("supplierForm").addEventListener("submit",saveSupplier);
   byId("purchaseForm").addEventListener("submit",savePurchase);
   byId("orderCards").addEventListener("click", event => {
+    const copyTrade=event.target.closest("[data-copy-trade]");
+    if(copyTrade){
+      navigator.clipboard?.writeText(copyTrade.dataset.copyTrade).then(()=>{
+        copyTrade.textContent="已複製";
+        setTimeout(()=>copyTrade.textContent="複製交易編號",1600);
+      }).catch(()=>showMessage("adminGlobalMessage","請手動複製交易編號","error"));
+      return;
+    }
     const detail=event.target.closest("[data-order-detail]"),edit=event.target.closest("[data-order-edit]"),cancel=event.target.closest("[data-order-cancel]");
     if(detail||edit)return window.FreaOrderView.toggle((detail||edit).closest(".admin-order"),detail?"detail":"edit");
     if(cancel)return window.FreaOrderView.cancel(cancel.closest(".admin-order"));
