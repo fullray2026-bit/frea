@@ -147,7 +147,13 @@
         }
         for(let n=0;n<5;n++){
           const q=supabaseClient.from("orders").select("order_number,payuni_paid_at,status,total_amount,currency").eq("user_id",user.id);
-          const {data:rows,error}=await (saved.groupRef?q.eq("payuni_group_ref",saved.groupRef):q.eq("order_number",saved.number));
+          let {data:rows,error}=await (saved.groupRef?q.eq("payuni_group_ref",saved.groupRef):q.eq("order_number",saved.number));
+          if(saved.groupRef&&saved.includesPersonal){
+            const result=await supabaseClient.from("personal_shopping_requests").select("request_number,payuni_paid_at,status,quote_amount,quote_currency")
+              .eq("user_id",user.id).eq("payuni_group_ref",saved.groupRef);
+            if(error||result.error||!result.data?.length)throw Error();
+            rows=[...(rows||[]),...result.data.map(r=>({order_number:r.request_number,payuni_paid_at:r.payuni_paid_at,status:r.status,total_amount:r.quote_amount,currency:r.quote_currency}))];
+          }
           if(error||!rows?.length||!rows.some(r=>r.order_number===saved.number))throw Error();
           const data={...rows[0]};
           if(saved.groupRef){
@@ -156,8 +162,8 @@
             if(data.total_amount!==saved.amount)throw Error();
             data.payuni_paid_at=rows.every(r=>r.payuni_paid_at);
             data.status=rows.some(r=>r.status==="cancelled")?"cancelled":data.payuni_paid_at?"paid":"pending_payment";
-            panel.querySelector(".checkout-kicker").textContent="合併付款 · "+rows.length+" 筆";
-            document.getElementById("resultAmount").previousElementSibling.textContent="合併金額";
+            if(rows.length>1)panel.querySelector(".checkout-kicker").textContent="合併付款 · "+rows.length+" 筆";
+            if(rows.length>1)document.getElementById("resultAmount").previousElementSibling.textContent="合併金額";
           }
           document.getElementById("successOrderNumber").textContent=rows.map(r=>r.order_number).join("\n");
           document.getElementById("resultAmount").textContent=money(data.total_amount,data.currency);
@@ -169,7 +175,7 @@
             return;
           }
           if(data.status!=="pending_payment")break;
-          if(n===0||n===3)await supabaseClient.functions.invoke("payuni/sync",{body:{orderNumber:saved.number}});
+          if(n===0||n===3)await supabaseClient.functions.invoke("payuni/sync",{body:{orderNumber:saved.number,personal:!!saved.personalFirst}});
           if(n<4)await new Promise(resolve=>setTimeout(resolve,2500));
         }
         show("pending","…","等待入帳確認","若已轉帳，請勿重複付款，稍後可重新查詢。若僅取得虛擬帳號，請依繳費期限完成轉帳。");
