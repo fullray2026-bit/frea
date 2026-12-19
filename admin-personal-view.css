@@ -111,3 +111,33 @@
  #overviewPreview th:nth-child(5){width:23%}
  #overviewPreview table th:last-child{width:12%}
 }
+
+#personalCards .freight{margin:10px 0;padding:12px;background:#faf6f0;border:1px solid var(--admin-line);border-radius:8px;white-space:normal}
+#personalCards .freight-bar,#personalCards .freight-item,#personalCards .freight-item label,#personalCards .freight-toggle{display:flex;align-items:center;gap:6px}
+#personalCards .freight-bar{justify-content:space-between;flex-wrap:wrap;font-size:13px}
+#personalCards .freight-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;margin:8px 0}
+#personalCards .freight-grid label{display:grid;gap:4px}
+#personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight-grid button{box-sizing:border-box;width:100%;min-width:0;height:35px;padding:5px 8px;font-size:13px}
+#personalCards .freight-grid output{background:#eee7dd;border-radius:5px}
+#personalCards .freight-toggle input{width:18px;height:18px;min-height:0;accent-color:var(--admin-dark)}
+#personalCards .freight-toggle,#personalCards .freight summary{cursor:pointer;font-size:13px;min-height:30px;line-height:30px}
+#personalCards .freight-summary:not(:empty){background:#edf3ed;padding:7px 10px;border-radius:6px;color:#285947;font-size:13px}
+#personalCards .freight-item{font-size:12px;white-space:nowrap}
+#personalCards .freight-item input{width:78px}
+#personalCards .personal-item-content{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto;align-items:center}
+#personalCards .personal-quote-costs{grid-template-columns:repeat(5,minmax(90px,1fr)) minmax(140px,1.4fr) minmax(155px,1.4fr) minmax(130px,1.2fr)}
+@container(max-width:1100px){
+ #personalCards .personal-quote-costs,#personalCards .freight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #personalCards .personal-item-content{grid-template-columns:minmax(0,1fr)}
+ #personalCards .freight-grid button{white-space:normal;line-height:1.2;height:auto;min-height:42px;padding:4px}
+ #personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight-item input{height:42px;font-size:16px}
+ #personalCards .freight-toggle,#personalCards .freight summary{min-height:42px;line-height:42px}
+}
+@container(max-width:1100px){
+ #personalCards .personal-quote-head{display:none}
+ #personalCards .personal-quote-row[data-item-index]{grid-template-columns: minmax(65px,1fr) minmax(135px,2fr);gap:7px}
+ #personalCards .personal-item-content,#personalCards .personal-line-actions{grid-column:1/-1}
+ #personalCards .personal-quote-row[data-item-index] input,#personalCards .personal-quote-row[data-item-index] select{min-height:40px;font-size:16px}
+ #personalCards .personal-quote-row .personal-unit-currency{grid-template-columns:70px minmax(0,1fr)}
+}
+

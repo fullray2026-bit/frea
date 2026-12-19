@@ -111,3 +111,97 @@
   window.FreaPersonalQuote={read,validate,open};
 })();
 
+
+// Shipping inputs are stored with the quote. Never recalculate an existing fee on load.
+window.FreaFreight = (() => {
+  const field = (key, title, value, max=1000000, step=1) =>
+    '<label>'+title+'<input data-freight="'+key+'" type="number" inputmode="'+(step===1?'numeric':'decimal')+'" min="'+step+'" max="'+max+'" step="'+step+'" value="'+(Number.isFinite(value)?value:'')+'"></label>';
+  function item(value) {
+    return '<div class="freight-item">'+field('grams','單件重 (g)',value)+'<small data-line-weight></small></div>';
+  }
+  function panel(quote, japan) {
+    const s=quote.freight_v1||{};
+    const manual=japan || (quote.freight_v1?s.manual!==false:quote.international_shipping_twd!=null && quote.international_shipping_twd!=='');
+    return '<section class="freight" data-manual="'+manual+'" data-saved="'+!!quote.freight_v1+'">'+
+      '<div class="freight-bar"><strong>國際運費</strong><span data-freight-info></span></div>'+
+      '<div class="freight-grid"><label>商品合計 (g)<output data-weight-sum></output></label>'+
+      field('parcel','包裹實重 (g)',s.parcel_g)+
+      (japan?'':'<button type="button" data-auto-freight>使用自動計費</button>')+'</div>'+
+      (japan?'':'<label class="freight-toggle"><input type="checkbox" data-volume '+(s.volume?'checked':'')+'>啟用材積重量計算</label>'+
+      '<div class="freight-grid" data-dimensions hidden>'+field('length','外箱長 (cm)',s.length,10000,0.1)+field('width','外箱寬 (cm)',s.width,10000,0.1)+field('height','外箱高 (cm)',s.height,10000,0.1)+field('factor','材積係數',s.factor??6000)+'</div>'+
+      '<details><summary>本單運費設定</summary><div class="freight-grid">'+field('rate','每公斤 (NT$)',s.rate??250)+field('base','首重 (g)',s.base??1000)+field('step','續重單位 (g)',s.step??500)+'</div></details>')+
+      '<div class="freight-summary" aria-live="polite"></div></section>';
+  }
+  function refresh(card, target) {
+    const box=card.querySelector('.freight');
+    if(!box)return;
+    const japan=card.dataset.serviceDirection==='tw_to_jp';
+    const fee=card.querySelector('[data-quote-international]');
+    const button=box.querySelector('[data-auto-freight]');
+    const volume=!!box.querySelector('[data-volume]')?.checked;
+    const get=k=>box.querySelector('[data-freight="'+k+'"]');
+    const num=i=>i&&i.value!==''&&i.validity.valid?i.valueAsNumber:null;
+    if(!japan){
+      if(target===fee)box.dataset.manual='true';
+      if(target===button){
+        if(!num(get('parcel')) && !Array.from(card.querySelectorAll('[data-freight="grams"]')).some(num)){
+          get('parcel').focus();
+          box.querySelector('.freight-summary').textContent='請先輸入包裹或商品重量，原運費已保留。';
+          return;
+        }
+        box.dataset.manual='false';
+      }
+      const dims=box.querySelector('[data-dimensions]');
+      dims.hidden=!volume;
+      dims.querySelectorAll('input').forEach(i=>i.disabled=!volume);
+    }
+    const manual=box.dataset.manual==='true';
+    let sum=0,complete=true;
+    const weights=Array.from(card.querySelectorAll('[data-item-index]'),row=>{
+      const g=num(row.querySelector('[data-freight="grams"]'));
+      const line=g*num(row.querySelector('[data-item-quantity]'));
+      row.querySelector('[data-line-weight]').textContent=line?line+' g':'';
+      sum+=line;
+      if(!line)complete=false;
+      return g;
+    });
+    box.querySelector('[data-weight-sum]').textContent=complete&&sum?sum:weights.some(Boolean)?'未填齊':'—';
+    const parcel=num(get('parcel')), actual=parcel||(complete?sum:0);
+    const state={weights,parcel_g:parcel,manual,volume};
+    let message='台灣寄日本 · 運費手動輸入日圓';
+    let invalid='';
+    if(!japan){
+      for(const k of ['rate','base','step','length','width','height','factor'])state[k]=num(get(k));
+      const {rate,base,step,length,width,height,factor}=state;
+      const kg=g=>(g/1000).toLocaleString('zh-TW',{maximumFractionDigits:6})+' kg';
+      const hasWeight=!!(parcel||weights.some(Boolean)||volume||box.dataset.requireWeight);
+      if(!manual&&(parcel||weights.some(Boolean)))box.dataset.requireWeight='true';
+      if(manual&&fee.value===''&&(hasWeight||target===fee||target===button))invalid='請輸入手動運費，免運請填 0';
+      else if(!rate||!base||!step)invalid='請填寫有效的公斤單價、首重及續重單位';
+      else if(volume&&!(length&&width&&height&&factor))invalid='請填齊外箱長寬高及材積係數';
+      else if(!actual&&hasWeight&&!manual)invalid='請填齊單件重量，或輸入包裹實重或手動運費';
+      const cubic=volume&&!invalid?Math.round(length*10)*Math.round(width*10)*Math.round(height*10)/factor:0;
+      const chargeable=Math.max(actual,cubic);
+      const billed=actual&&!invalid?base+Math.ceil(Math.max(0,chargeable-base)/step)*step:0;
+      const total=Math.round(billed*rate/1000);
+      if(!manual && total>2147483647)invalid='運費過高，請核對尺寸及係數';
+      if(!manual && target)fee.value=billed&&!invalid?total:'';
+      button.disabled=!manual;
+      button.textContent=manual?'使用自動計費':'自動計費中';
+      message=rate&&base&&step?'每公斤 NT$'+rate+' · 首重 '+kg(base)+' · 續重每 '+kg(step)+' 進位':'';
+      state.billed_g=manual?null:billed||null;
+      state.volume_g=volume&&cubic?cubic:null;
+      const detail=actual?(parcel?'包裹實重 ':'商品合計 ')+kg(actual)+(volume?' ｜ 材積重 '+kg(cubic):'')+' → '+(manual?'試算 ':'計費 ')+kg(billed):'';
+      box.querySelector('.freight-summary').textContent=invalid||(manual?'保留手動運費 '+(fee.value?'NT$'+fee.value:'')+'。按「使用自動計費」才會重算。':detail||'輸入單件重量或含外箱的包裹實重，也可直接填運費。');
+      fee.setCustomValidity(invalid);
+    }
+    box.querySelector('[data-freight-info]').textContent=message;
+    if(target && (box.dataset.saved==='true'||target.closest('.freight,.freight-item')||target===fee))box.dataset.saved='true';
+    box.freightState=state;
+  }
+  function details(card) {
+    const box=card.querySelector('.freight');
+    return box?.dataset.saved==='true'?{freight_v1:box.freightState}:{};
+  }
+  return {item,panel,refresh,details};
+})();

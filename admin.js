@@ -839,8 +839,8 @@
     ).join("");
   }
 
-  function personalItemRow(item,index,price,currency) {
-    return '<div class="personal-quote-row" data-item-index="'+index+'"><div class="personal-item-content"><input data-item-name aria-label="商品名稱" required maxlength="500" placeholder="商品名稱" value="'+escapeHtml(item.name || '')+'"><input data-item-spec aria-label="顏色及規格" maxlength="500" placeholder="顏色及規格（選填）" value="'+escapeHtml(item.specification || '')+'"></div><input data-item-quantity aria-label="商品數量" type="number" required min="1" max="99999" step="1" value="'+escapeHtml(item.quantity ?? 1)+'"><div class="personal-unit-currency"><select data-quote-currency aria-label="商品報價幣別">'+['TWD','JPY'].map(c=>'<option value="'+c+'"'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select><input data-quote-unit aria-label="商品單價" type="number" min="0" step="1" placeholder="0" value="'+escapeHtml(price ?? '')+'"></div><div class="personal-line-actions"><strong data-quote-line>0</strong><button type="button" class="danger personal-remove-item" data-remove-personal-item aria-label="刪除此商品">刪除</button></div></div>';
+  function personalItemRow(item,index,price,currency,grams) {
+    return '<div class="personal-quote-row" data-item-index="'+index+'"><div class="personal-item-content"><input data-item-name aria-label="商品名稱" required maxlength="500" placeholder="商品名稱" value="'+escapeHtml(item.name || '')+'"><input data-item-spec aria-label="顏色及規格" maxlength="500" placeholder="顏色及規格（選填）" value="'+escapeHtml(item.specification || '')+'">'+FreaFreight.item(grams)+'</div><input data-item-quantity aria-label="商品數量" type="number" required min="1" max="99999" step="1" value="'+escapeHtml(item.quantity ?? 1)+'"><div class="personal-unit-currency"><select data-quote-currency aria-label="商品報價幣別">'+['TWD','JPY'].map(c=>'<option value="'+c+'"'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select><input data-quote-unit aria-label="商品單價" type="number" min="0" step="1" placeholder="0" value="'+escapeHtml(price ?? '')+'"></div><div class="personal-line-actions"><strong data-quote-line>0</strong><button type="button" class="danger personal-remove-item" data-remove-personal-item aria-label="刪除此商品">刪除</button></div></div>';
   }
   function personalEditedItems(card) {
     const original=personalRequests.find(r=>String(r.id)===card.dataset.personalId)?.items || [];
@@ -889,8 +889,8 @@
         '</p><p>' + escapeHtml(request.note || "無備註") + '</p><p>聯絡語言：' + (request.contact_language === 'ja' ? '日本語' : '繁體中文') + ' · 收件國家：' + destination + '</p><p>' + escapeHtml([address.recipient,address.recipient_phone,address.postal_code,address.region,address.city,address.address_line].filter(Boolean).join(' ')) + '</p>' + (japan ? '<p>付款：福岡銀行 ATM 日圓匯款（帳戶資訊於報價確認後提供）</p>' : '') + '</div></div>' +
         '<div class="personal-quote-sheet"><h4>報價試算表</h4><div class="personal-quote-table">' +
         '<div class="personal-quote-row personal-quote-head"><span>商品</span><span>數量</span><span>商品單價／幣別</span><span>小計／操作</span></div>' +
-        items.map((item,index)=>personalItemRow(item,index,unitPrices[index],quote.unit_currencies?.[index] || source)).join('') +
-        '</div><button type="button" class="product-cancel personal-add-item" data-add-personal-item>＋ 新增商品</button><div class="personal-quote-costs">' +
+        items.map((item,index)=>personalItemRow(item,index,unitPrices[index],quote.unit_currencies?.[index] || source,quote.freight_v1?.weights?.[index])).join('') +
+        '</div><button type="button" class="product-cancel personal-add-item" data-add-personal-item>＋ 新增商品</button>'+FreaFreight.panel(quote,japan)+'<div class="personal-quote-costs">' +
         '<label>匯率（' + source + ' → ' + currency + '）<input data-quote-rate ' + (autoSpot?'data-auto-spot ':'') + 'type="number" min="0" step="0.0001" value="' + escapeHtml(quote.exchange_rate ?? "") + '" placeholder="' + (japan ? '例如 4.5' : '例如 0.22') + '"></label>' +
         '<label>' + origin + '國內運費（' + source + '）<input data-quote-domestic type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'domestic_shipping_twd' : 'domestic_shipping_jpy'] ?? "") + '" placeholder="0"></label>' +
         '<label>關稅及手續費（' + currency + '）<input data-quote-fees type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'duties_and_fees_jpy' : 'duties_and_fees_twd'] ?? "") + '" placeholder="0"></label>' +
@@ -905,8 +905,12 @@
         personalStatusOptions(request.status).replace('日本已下單', japan ? '台灣已下單' : '日本已下單') + '</select></label><button type="button" data-preview-personal>報價單預覽</button><label>後台備註<textarea data-personal-note rows="1" placeholder="僅供管理使用">' +
         escapeHtml(request.admin_note || "") + '</textarea></label><button type="button" class="danger" data-delete-personal>刪除訂單</button><button class="admin-save" type="button" data-save-personal>儲存變更</button></div></article>';
     }).join("");
+    target.querySelectorAll('.personal-quote-sheet').forEach(sheet=>{
+      const grid=sheet.querySelector('.freight-grid');
+      grid.insertBefore(sheet.querySelector('[data-quote-international]').closest('label'),grid.querySelector('button'));
+    });
     window.FreaPersonalView.compact(target,filtered,{purchaseOrders,relations:window.FreaPurchaseRelations,inventory:window.FreaInventory?.editorData(),money:formatMoney,day:overviewDay,labels:personalStatusLabels,safeUrl:safeHttpUrl});
-    target.querySelectorAll("[data-personal-id]").forEach(recalculatePersonalQuote);
+    target.querySelectorAll("[data-personal-id]").forEach(card=>recalculatePersonalQuote(card));
     renderBankRate();
   }
 
@@ -914,7 +918,8 @@
     return Math.max(0, Number(card.querySelector(selector)?.value) || 0);
   }
 
-  function recalculatePersonalQuote(card) {
+  function recalculatePersonalQuote(card, target) {
+    FreaFreight.refresh(card,target);
     const quote = window.FreaPersonalQuote.read(card);
     card.querySelectorAll('[data-quote-unit]').forEach((input,index)=>{
       input.closest('.personal-quote-row').querySelector('[data-quote-line]').textContent = formatMoney(quote.lines[index],quote.unitCurrencies[index]);
@@ -962,6 +967,7 @@
     const japan = card.dataset.serviceDirection === 'tw_to_jp';
     const quoteDetails = {
       ...(personalRequests.find(item=>String(item.id)===String(id))?.quote_details || {}),
+      ...FreaFreight.details(card),
       unit_prices: unitPrices,
       deduction_label: card.querySelector('[data-quote-deduction-label]').value.trim(),
       deduction_currency: card.querySelector('[data-quote-deduction-currency]').value,
@@ -1423,6 +1429,7 @@
   byId("personalCards").addEventListener("click", event => {
     const card=event.target.closest('[data-personal-id]');
     if(!card)return;
+    if(event.target.matches('[data-auto-freight]'))return recalculatePersonalQuote(card,event.target);
     const copyPS=event.target.closest("[data-copy-trade]");
     if(copyPS){navigator.clipboard.writeText(copyPS.dataset.copyTrade).then(()=>copyPS.textContent="已複製").catch(()=>window.alert("請手動複製交易編號"));return;}
     if(event.target.closest('[data-personal-detail]'))return window.FreaPersonalView.toggle(card,false);
@@ -1443,12 +1450,12 @@
       }
       if(!window.confirm('將「'+(row.querySelector('[data-item-name]').value.trim()||'此商品')+'」從代購單移除？按「儲存變更」後才會生效。'))return;
       const focusRow=rows[rows.indexOf(row)+1]||rows[rows.indexOf(row)-1];
-      row.remove();recalculatePersonalQuote(card);focusRow?.querySelector('[data-item-name]')?.focus();return;
+      row.remove();recalculatePersonalQuote(card,card);focusRow?.querySelector('[data-item-name]')?.focus();return;
     }
     if(event.target.closest('[data-add-personal-item]')) {
       card.querySelector('.personal-quote-table').insertAdjacentHTML('beforeend',personalItemRow({},-1,'',card.dataset.serviceDirection==='tw_to_jp'?'TWD':'JPY'));
       card.querySelector('[data-item-index]:last-child [data-item-name]').focus();
-      recalculatePersonalQuote(card);return;
+      recalculatePersonalQuote(card,card);return;
     }
     if(event.target.closest('[data-delete-personal]'))return deletePersonalRequest(card);
     if(event.target.closest('[data-preview-personal]'))return previewPersonalQuote(card,false);
@@ -1457,6 +1464,9 @@
     if (button) savePersonalRequest(button.closest(".admin-order"));
   });
   byId("personalCards").addEventListener("input", event => {
+    if(event.target.matches('[data-freight],[data-volume],[data-quote-international],[data-item-quantity]')){
+      return recalculatePersonalQuote(event.target.closest('.admin-order'),event.target);
+    }
     if(event.target.matches("[data-quote-rate]")){
       event.target.dataset.manual="true";
       const hint=event.target.closest("[data-personal-id]")?.querySelector("[data-spot-hint]");
