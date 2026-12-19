@@ -25,9 +25,10 @@ function syncLine(line){const locked=!line.hasAttribute("data-new-order-line")&&
 function payment(o,status){
  const trade=o.payuni_group_trade_no||o.payuni_trade_no;
  const gateway=!!(o.payuni_group_ref||o.payuni_ref||trade||o.payuni_paid_at);
- const labels={pending_payment:"待付款",payment_failed:"付款失敗",failed:"付款失敗",refunded:"已退款"};
- const tone=({pending_payment:"pending",payment_review:"pending",paid:"paid",cancelled:"cancel",payment_failed:"failed",failed:"failed",refunded:"refund"})[o.status]||"normal";
- const method=gateway?"PAYUNi・"+(o.payuni_method||(o.payuni_group_ref?"ATM 合併付款":"ATM 轉帳")):"";
+ const labels={payment_received:"已收款",shipped_unpaid:"已出貨待付款",pending_payment:"待付款",payment_failed:"付款失敗",failed:"付款失敗",refunded:"已退款"};
+ const tone=({payment_received:"paid",shipped_unpaid:"pending",pending_payment:"pending",payment_review:"pending",paid:"paid",cancelled:"cancel",payment_failed:"failed",failed:"failed",refunded:"refund"})[o.status]||"normal";
+ const personalMethod=({bank_transfer:"銀行轉帳",fukuoka_bank_atm:"福岡銀行 ATM"})[o.payment_method];
+ const method=gateway?"PAYUNi・"+(o.payuni_method||(o.payuni_group_ref?"ATM 合併付款":"ATM 轉帳")):(personalMethod||"");
  const badge='<span class="order-state is-'+tone+'">'+esc(labels[o.status]||status)+'</span>';
  const info=method?'<span class="order-method">'+esc(method)+'</span>':"";
  const extra=o.payuni_paid_at&&["processing","shipped","completed"].includes(o.status)?'<span class="order-state is-paid">已收款</span>':"";
@@ -71,5 +72,5 @@ function cancel(card){
  const shipped=card.dataset.originalStatus==="shipped";card.querySelector("[data-tracking-wrap]").hidden=!shipped;card.querySelector("[data-tracking-number]").required=shipped;
  editor.hidden=true;card.querySelector("[data-order-edit]").setAttribute("aria-expanded","false");card.querySelector("[data-order-expanded]").hidden=card.querySelector("[data-order-read]").hidden;
 }
-root.FreaOrderView={render,toggle,cancel,mappings,editRow,syncLine};if(typeof module!=="undefined")module.exports=root.FreaOrderView;
+root.FreaOrderView={payment,render,toggle,cancel,mappings,editRow,syncLine};if(typeof module!=="undefined")module.exports=root.FreaOrderView;
 })(typeof window!=="undefined"?window:globalThis);
