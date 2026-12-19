@@ -28,7 +28,7 @@
   };
   const personalStatusLabels = {
     new: "新需求", reviewing: "確認中", quoted: "已報價", confirmed: "客人已確認",
-    purchased: "日本已下單", shipped: "已寄出", shipped_unpaid: "出貨待匯款", payment_received: "款項已收到", completed: "已完成", cancelled: "已取消"
+    purchased: "日本已下單", shipped: "已寄出", shipped_unpaid: "已出貨待付款", payment_received: "已收款", completed: "已完成", cancelled: "已取消"
   };
   let profiles = [];
   let memberAccounts = [];
@@ -1012,8 +1012,8 @@
     if(!rows){target.innerHTML='<p role="alert">起日不可晚於迄日。</p>';return;}
     const totals=window.FreaOverview.revenueTotals({orders:rows.filter(o=>o.sourceType==="order"),personalRequests:rows.filter(o=>o.sourceType==="personal")});
     const summary='<div class="overview-filter-summary"><span>共 '+rows.length+' 筆（依台灣時間，包含起訖日）</span><span class="overview-filter-revenue" title="依已成立訂單金額計算，非實際收款；待付款、詢問、僅報價及取消不列入業績。">期間業績總額：日幣 <strong>'+escapeHtml(formatMoney(totals.revenue.JPY,"JPY"))+'</strong>／台幣 <strong>'+escapeHtml(formatMoney(totals.revenue.TWD,"TWD"))+'</strong></span></div>'+(totals.revenueSkipped?'<p role="status">另有 '+totals.revenueSkipped+' 筆已成立訂單缺少有效金額或幣別，尚未計入業績。</p>':"");
-    target.innerHTML=summary+'<div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>日期</th><th>類型</th><th>訂單編號</th><th>姓名</th><th>狀態</th><th>金額</th></tr></thead><tbody>'+
-      rows.map(o=>'<tr><td>'+escapeHtml(overviewDay(o.created_at))+'</td><td>'+escapeHtml(o.kind)+'</td><td>'+escapeHtml(o.number)+'</td><td>'+escapeHtml(o.name)+'</td><td>'+escapeHtml(o.statusText)+'</td><td>'+escapeHtml(o.amount==null?"尚未報價":formatMoney(o.amount,o.currency))+'</td></tr>').join("")+'</tbody></table></div>';
+    target.innerHTML=summary+'<div style="overflow-x:auto"><table style="width:100%;text-align:left"><thead><tr><th>日期</th><th>類型</th><th>訂單編號</th><th>姓名</th><th>狀態／付款方式</th><th>金額</th></tr></thead><tbody>'+
+      rows.map(o=>'<tr><td>'+escapeHtml(overviewDay(o.created_at))+'</td><td>'+escapeHtml(o.kind)+'</td><td>'+escapeHtml(o.number)+'</td><td>'+escapeHtml(o.name)+'</td><td>'+window.FreaOrderView.payment(o,o.statusText).summary+'</td><td>'+escapeHtml(o.amount==null?"尚未報價":formatMoney(o.amount,o.currency))+'</td></tr>').join("")+'</tbody></table></div>';
   }
   function downloadOverview() {
     const rows=overviewFiltered();if(!rows?.length)return;
