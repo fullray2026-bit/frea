@@ -150,7 +150,7 @@
       client.from("membership_applications").select("*").order("created_at", { ascending: false }),
       client.from("member_addresses").select("user_id,recipient_name,recipient_phone,postal_code,address,is_default").eq("is_default", true),
       client.from("ezway_profiles").select("user_id,real_name,mobile"),
-      loadOverviewRows("orders","id,user_id,order_number,status,currency,total_amount,created_at,updated_at,recipient_name,recipient_phone,postal_code,shipping_address,payment_proof_name,payment_proof_path,payuni_ref,payuni_trade_no,payuni_method,payuni_paid_at,admin_note,tracking_number,order_items(id,product_name,specification,quantity,unit_price,line_total,item_type)"),
+      loadOverviewRows("orders","id,user_id,order_number,status,currency,total_amount,created_at,updated_at,recipient_name,recipient_phone,postal_code,shipping_address,payment_proof_name,payment_proof_path,payuni_group_ref,payuni_group_trade_no,payuni_ref,payuni_trade_no,payuni_method,payuni_paid_at,admin_note,tracking_number,order_items(id,product_name,specification,quantity,unit_price,line_total,item_type)"),
       loadOverviewRows("personal_shopping_requests","id,request_number,user_id,customer_name,email,phone,line_id,note,items,status,quote_amount,quote_details,service_direction,contact_language,quote_currency,delivery_address,payment_method,admin_note,created_at,updated_at"),
       client.from("products").select("*,product_variants(id,option_value,sku,image_url,stock_quantity,sort_order,is_active)").order("brand_code").order("sort_order").order("created_at"),
       client.from("product_master").select("*").order("created_at", { ascending: false }),
@@ -1129,7 +1129,7 @@
     const status = byId("orderStatusFilter").value;
     const filtered = orders.filter(order => {
       const member = profiles.find(profile => profile.id === order.user_id);
-      const searchable = [order.order_number, order.payuni_trade_no, order.recipient_name, order.recipient_phone, member?.full_name, member?.email].join(" ").toLowerCase();
+      const searchable = [order.order_number, order.payuni_group_ref, order.payuni_group_trade_no, order.payuni_trade_no, order.recipient_name, order.recipient_phone, member?.full_name, member?.email].join(" ").toLowerCase();
       return (!term || searchable.includes(term)) && (!status || order.status === status);
     });
     byId("orderCount").textContent = "共 " + filtered.length + " 筆";
@@ -1139,7 +1139,7 @@
       return;
     }
     target.innerHTML = window.FreaOrderView.render(filtered,{profiles,purchaseOrders,relations:window.FreaPurchaseRelations,inventory:window.FreaInventory?.editorData(),masters:masterProducts,money:formatMoney,day:overviewDay,labels:statusLabels,statusOptions});
-    for(const card of target.querySelectorAll("[data-order-id]")){const o=filtered.find(x=>String(x.id)===card.dataset.orderId);if(!o?.payuni_ref)continue;const info=document.createElement("p");info.className="admin-order-meta";info.textContent="PAYUNi ｜ "+(o.payuni_trade_no?"已收款 ｜ "+o.payuni_method+" ｜ 交易編號 "+o.payuni_trade_no:"尚未確認收款");card.prepend(info);}
+    for(const card of target.querySelectorAll("[data-order-id]")){const o=filtered.find(x=>String(x.id)===card.dataset.orderId);if(!o?.payuni_ref&&!o?.payuni_group_ref)continue;const trade=o.payuni_group_trade_no||o.payuni_trade_no;const info=document.createElement("p");info.className="admin-order-meta";info.textContent="PAYUNi ｜ "+(o.payuni_group_ref?"合併單號 "+o.payuni_group_ref+" ｜ ":"")+(trade?"已收款 ｜ "+o.payuni_method+" ｜ 交易編號 "+trade:"尚未確認收款");card.prepend(info);}
   }
 
   async function deleteOrder(card) {
