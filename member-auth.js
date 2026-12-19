@@ -140,6 +140,13 @@
     all.checked=inputs.length>0&&selected.length===inputs.length;
     all.indeterminate=selected.length>0&&!all.checked;
     byId("combineAmount").textContent=selected.length+" 筆 · "+formatMoney(selected.reduce((a,b)=>a+Number(b.dataset.amount),0),"TWD");
+    for(const b of inputs){
+      const pay=b.closest("article").querySelector("[data-pay-order]");
+      if(!pay||paying)continue;
+      const join=selected.length>=2&&b.checked;
+      pay.textContent=join?"合併付款（"+selected.length+"）":"立即付款";
+      pay.dataset.join=join?"1":"0";
+    }
     byId("combinePay").disabled=paying||selected.length<2;
   }
   byId("combineAll").onchange=e=>{for(const b of choices())b.checked=e.target.checked;updateCombined()};
@@ -154,7 +161,14 @@
       combined?choices().filter(b=>b.checked):[button];
     const numbers=selected.map(b=>b.dataset.combine||b.dataset.payOrder);
     const amount=selected.reduce((sum,b)=>sum+Number(b.dataset.amount),0),orderNumber=numbers[0];
-    if(combined){
+    const selection=selected.map((b,i)=>({num:numbers[i],amt:Number(b.dataset.amount),kind:b.hasAttribute("data-ps-version")?"personal":"order",version:b.dataset.psVersion}));
+    const includesPersonal=selection.some(x=>x.kind==="personal");
+    if(includesPersonal){
+      if((group&&button.dataset.size&&selected.length!==Number(button.dataset.size))||(!group&&combined&&numbers.length<2)){await renderOrders();return;}
+      const detail=selection.map(x=>x.num+"　"+formatMoney(x.amt,"TWD")).join("\n");
+      const notice=group?"如已取號，請使用原帳號，請勿重複付款。":combined?"各筆運費不變。開始付款後無法拆分。":"開始付款後無法再加入合併付款。";
+      if(!window.confirm("確認代購報價與付款金額\n\n"+detail+"\n合計 "+formatMoney(amount,"TWD")+"\n\n"+notice+"\n請先查看明細。確認接受報價並前往 PAYUNi？"))return;
+    }else if(combined){
       if(numbers.length<2){await renderOrders();return;}
       const notice=group?"已有合併付款紀錄。若已取號，請使用原帳號，請勿重複付款。":"各筆運費維持不變。開始後將固定為同一組付款，無法再分開取號。";
       if(!window.confirm("合併付款 · "+numbers.length+" 筆 ｜ "+formatMoney(amount,"TWD")+"\n\n"+numbers.join("\n")+"\n\n"+notice+"\n前往 PAYUNi？"))return;
@@ -162,13 +176,13 @@
     const original=button.textContent;
     paying=true;button.disabled=true;button.textContent="連線中…";
     try{
-      const {data,error}=await client.functions.invoke(combined?"payuni/combined":"payuni/existing",{body:combined?{orderNumbers:numbers,amount}:{orderNumber,amount}});
-      if(error||!data?.fields||uid!==currentUser?.id||(combined?(!data.groupRef||data.amount!==amount):data.orderNumber!==orderNumber)){
+      const {data,error}=await client.functions.invoke(includesPersonal?"payuni/personal":combined?"payuni/combined":"payuni/existing",{body:includesPersonal?{selection,amount,acceptQuote:true}:combined?{orderNumbers:numbers,amount}:{orderNumber,amount}});
+      if(error||!data?.fields||uid!==currentUser?.id||((combined||includesPersonal)?(!data.groupRef||data.amount!==amount):data.orderNumber!==orderNumber)){
         const info=await error?.context?.json?.().catch(()=>null);
         throw Error(info?.error||"無法開啟付款頁，請重新確認訂單狀態。");
       }
       button.dataset.started="1";
-      sessionStorage.setItem("frea-payuni-order",JSON.stringify({uid,number:orderNumber,groupRef:data.groupRef,count:numbers.length,amount}));
+      sessionStorage.setItem("frea-payuni-order",JSON.stringify({uid,includesPersonal,personalFirst:selection[0].kind==="personal",number:orderNumber,groupRef:data.groupRef,count:numbers.length,amount}));
       const form=document.createElement("form");
       form.method="POST";form.action="https://api.payuni.com.tw/api/upp";
       for(const name of ["MerID","Version","EncryptInfo","HashInfo"]){
@@ -183,7 +197,7 @@
   function showOrderDetails(event){
     if(event.target.closest(".combine-check"))return;
     const pay=event.target.closest("[data-pay-order]");
-    if(pay){if(event.type==="click")payExisting(pay);return;}
+    if(pay){if(event.type==="click")payExisting(pay.dataset.join==="1"?byId("combinePay"):pay);return;}
     if(event.type==="keydown"&&event.target.closest("button"))return;
     const row=event.target.closest("[data-member-order-id]");
     if(!row||!currentUser)return;
@@ -201,10 +215,17 @@
       !document.querySelector('[data-member-panel="orders"]').hidden && !paying;
     if(checkingOrders||!visible())return;
     const rows=Array.from(byId("orderList").querySelectorAll("[data-awaiting-payment]"));
-    if(!rows.length)return;
+    const ps=Array.from(byId("orderList").querySelectorAll("[data-ps-revision]"));
+    if(!rows.length&&!ps.length)return;
     const uid=currentUser.id;
     checkingOrders=true;
     try{
+      for(let i=0;i<ps.length;i+=60){
+        const batch=ps.slice(i,i+60);
+        const result=await client.from("personal_shopping_requests").select("id,updated_at").eq("user_id",uid).in("id",batch.map(r=>r.dataset.memberOrderId)).abortSignal(AbortSignal.timeout?.(12000));
+        if(!visible()||currentUser.id!==uid)return;
+        if(!result.error&&batch.some(r=>r.isConnected&&!result.data?.some(x=>String(x.id)===r.dataset.memberOrderId&&x.updated_at===r.dataset.psRevision))){await renderOrders();return;}
+      }
       for(let i=0;i<rows.length;i+=60){
         const batch=rows.slice(i,i+60);
         const {data,error}=await client.from("orders").select("id,status,payuni_ref,payuni_group_ref,payment_proof_path,total_amount")
@@ -241,7 +262,7 @@
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false }),
       client.from("personal_shopping_requests")
-        .select("id,request_number,status,quote_amount,quote_currency,service_direction,created_at")
+        .select("id,request_number,status,quote_amount,quote_currency,service_direction,created_at,updated_at,payuni_group_ref,payuni_paid_at,payuni_group_trade_no,atm_unpaid_verified")
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false })
     ]);
@@ -259,14 +280,23 @@
       return;
     }
 
-    const personalStatuses = { new: "新需求", reviewing: "確認中", quoted: "已報價", confirmed: "客人已確認", purchased: "日本已下單", shipped: "已寄出", shipped_unpaid: "出貨待匯款", payment_received: "款項已收到", completed: "已完成", cancelled: "已取消" };
+    const personalStatuses = { new: "新需求", reviewing: "確認中", quoted: "已報價", confirmed: "客人已確認", purchased: "日本已下單", shipped: "已寄出", shipped_unpaid: "出貨待匯款", payment_received: "已收款", completed: "已完成", cancelled: "已取消" };
     target.innerHTML = data.map((order) => {
       const date = new Intl.DateTimeFormat("zh-TW", { dateStyle: "medium" }).format(new Date(order.created_at));
       if (order.kind === "personal") {
         const total = order.quote_amount == null
           ? "尚未報價"
           : formatMoney(order.quote_amount, order.quote_currency || "TWD");
-        return '<article class="member-order" role="button" tabindex="0" aria-haspopup="dialog" aria-label="查看代購訂單 ' + escapeHtml(order.request_number) + ' 明細" data-member-order-id="' + escapeHtml(order.id) + '" data-member-order-kind="personal"><div><strong>' + escapeHtml(order.request_number) + '</strong><small>' + escapeHtml(date) + ' · ' + escapeHtml(order.service_direction === 'tw_to_jp' && order.status === 'purchased' ? '台灣已下單' : personalStatuses[order.status] || order.status) + '</small></div><div>' + escapeHtml(total) + '<span class="member-order-details-link">查看明細</span></div></article>';
+        const number=escapeHtml(order.request_number),amount=Number(order.quote_amount);
+        const group=escapeHtml(order.payuni_group_ref||"");
+        const eligible=["quoted","confirmed","shipped_unpaid"].includes(order.status)||(order.status==="purchased"&&order.atm_unpaid_verified);
+        const canPay=eligible&&order.service_direction==="jp_to_tw"&&order.quote_currency==="TWD"&&Number.isSafeInteger(amount)&&amount>0&&!order.payuni_paid_at&&!order.payuni_group_trade_no;
+        const attr=' data-amount="'+amount+'" data-ps-version="'+escapeHtml(order.updated_at)+'"';
+        const pick=canPay&&!group?'<label class="combine-check" hidden><input type="checkbox" data-combine="'+number+'"'+attr+' aria-label="選取代購單 '+number+'">加入合併付款</label>':'';
+        const size=group?data.filter(x=>x.payuni_group_ref===order.payuni_group_ref).length:0;
+        const pay=canPay?'<button type="button" class="order-pay" data-pay-order="'+number+'"'+attr+(group?' data-size="'+size+'" data-group="'+group+'"':'')+'>'+(group?(size>1?"繼續合併付款":"繼續付款"):"立即付款")+'</button>':'';
+        const state=order.service_direction==='tw_to_jp'&&order.status==='purchased'?'台灣已下單':personalStatuses[order.status]||order.status;
+        return '<article class="member-order shop-order" data-member-order-kind="personal" data-member-order-id="'+escapeHtml(order.id)+'" data-ps-revision="'+escapeHtml(order.updated_at)+'"><div><strong>'+number+'</strong><small>'+escapeHtml(date)+' · <span data-order-status>'+escapeHtml(state)+(order.payuni_paid_at&&order.status!=="payment_received"?" · 已收款":"")+'</span></small>'+pick+'</div><div class="order-total">'+escapeHtml(total)+'</div><div class="order-actions"><button type="button" aria-haspopup="dialog" aria-label="查看代購明細 '+number+'">查看明細</button>'+pay+'</div></article>';
       }
       const total = formatMoney(order.total_amount, order.currency || "TWD");
       const tracking = order.status === "shipped" && order.tracking_number
