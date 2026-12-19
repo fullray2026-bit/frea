@@ -84,3 +84,14 @@
  .order-edit-meta{grid-template-columns:1fr}
  .order-edit-actions{flex-wrap:wrap}
 }
+
+.order-state.is-new{color:#486480}
+.order-state.is-reviewing{color:#835137}
+.order-state.is-quoted{color:#8141ae}
+.order-state.is-confirmed{color:#007771}
+.order-state.is-purchased{color:#205ab1}
+.order-state.is-completed{color:#49434a}
+.order-state.is-shipped{color:#9a3762}
+.order-state.is-processing{color:#5652aa}
+.order-state.is-shipped_unpaid{color:#ba470c}
+.order-state.is-payment_review{color:#896000}
