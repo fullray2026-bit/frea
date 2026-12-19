@@ -262,7 +262,7 @@
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false }),
       client.from("personal_shopping_requests")
-        .select("id,request_number,status,quote_amount,quote_currency,service_direction,created_at,updated_at,payuni_group_ref,payuni_paid_at,payuni_group_trade_no,atm_unpaid_verified")
+        .select("id,request_number,status,quote_amount,quote_currency,service_direction,created_at,updated_at,payuni_group_ref,payuni_paid_at,payuni_group_trade_no")
         .eq("user_id", currentUser.id)
         .order("created_at", { ascending: false })
     ]);
@@ -289,7 +289,7 @@
           : formatMoney(order.quote_amount, order.quote_currency || "TWD");
         const number=escapeHtml(order.request_number),amount=Number(order.quote_amount);
         const group=escapeHtml(order.payuni_group_ref||"");
-        const eligible=["quoted","confirmed","shipped_unpaid"].includes(order.status)||(order.status==="purchased"&&order.atm_unpaid_verified);
+        const eligible=["quoted","confirmed","shipped_unpaid","purchased"].includes(order.status);
         const canPay=eligible&&order.service_direction==="jp_to_tw"&&order.quote_currency==="TWD"&&Number.isSafeInteger(amount)&&amount>0&&!order.payuni_paid_at&&!order.payuni_group_trade_no;
         const attr=' data-amount="'+amount+'" data-ps-version="'+escapeHtml(order.updated_at)+'"';
         const pick=canPay&&!group?'<label class="combine-check" hidden><input type="checkbox" data-combine="'+number+'"'+attr+' aria-label="選取代購單 '+number+'">加入合併付款</label>':'';
