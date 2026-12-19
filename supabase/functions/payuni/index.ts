@@ -32,7 +32,7 @@ function atmFields(orderNumber:string,ref:string,totalAmount:number){
     return fields;
 }
 async function reconcile(ref:string){
- if(!/^FR[A-F0-9]{22}$/.test(ref))return new Response("Invalid",{status:400});
+ if(!/^F[RG][A-F0-9]{22}$/.test(ref))return new Response("Invalid",{status:400});
  try{
  const fields=seal({MerID:mer,MerTradeNo:ref,Timestamp:String(Math.floor(Date.now()/1000))});
  const response=await fetch("https://api.payuni.com.tw/api/trade/query",{signal:AbortSignal.timeout(7500),method:"POST",body:new URLSearchParams({...fields,Version:"2.0"})});
@@ -47,6 +47,11 @@ const p=Object.fromEntries(Object.entries(decoded||{}).map(([k,v])=>[k.replace(/
  if(String(p.TradeStatus)!=="1")return new Response("Pending",{status:202});
  const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
  const trade=String(p.TradeNo);
+ if(ref.startsWith("FG")){
+   const {data:paid,error}=await admin.rpc("frea_atm_group_paid",{p_ref:ref,p_amount:Number(p.TradeAmt),p_trade:trade});
+   if(error)return new Response("Retry",{status:500});
+   return paid?new Response("SUCCESS"):new Response("Check group",{status:409});
+ }
  const {data,error}=await admin.from("orders").update({status:"paid",payuni_trade_no:trade,payuni_paid_at:new Date().toISOString(),payuni_method:"ATM 轉帳",updated_at:new Date().toISOString()}).eq("payuni_ref",p.MerTradeNo).eq("currency","TWD").eq("total_amount",Number(p.TradeAmt)).eq("status","pending_payment").is("payuni_trade_no",null).select("id");
  if(error)return new Response("Retry",{status:500});
  if(!data?.length){
@@ -129,12 +134,23 @@ Deno.serve(async (req: Request) => {
     if (userError || !user || user.is_anonymous) return json({ error: "會員登入已失效，請重新登入。" }, 401);
 
     const body = await req.json();
+    if(route==="combined"){
+      const numbers=body.orderNumbers;
+      if(!Array.isArray(numbers)||numbers.length<2||numbers.some(n=>typeof n!=="string"||!n||n.length>64)||
+        new Set(numbers).size!==numbers.length||!Number.isSafeInteger(body.amount)||body.amount<=0)
+        return json({error:"請選擇至少兩筆不同的待付款訂單。"},400);
+      const db=createClient(url,secretKey,{auth:{persistSession:false}});
+      const {data:group,error}=await db.rpc("frea_atm_group_begin",{p_owner:user.id,p_numbers:numbers,p_amount:body.amount,
+        p_ref:"FG"+crypto.randomUUID().replaceAll("-","").slice(0,22).toUpperCase()});
+      if(error||!group)return json({error:"訂單金額或付款狀態已變更，請重新確認訂單。"},409);
+      return json({groupRef:group.ref,amount:group.amount,fields:atmFields(group.ref,group.ref,group.amount)});
+    }
     if(route==="sync"){
       const db=createClient(url,secretKey,{auth:{persistSession:false}});
-      const {data:o}=await db.from("orders").select("payuni_ref").eq("user_id",user.id)
+      const {data:o}=await db.from("orders").select("payuni_ref,payuni_group_ref").eq("user_id",user.id)
         .eq("order_number",String(body.orderNumber||"")).eq("status","pending_payment").eq("currency","TWD").maybeSingle();
-      if(!o?.payuni_ref)return json({error:"請重新確認訂單"},409);
-      const response=await reconcile(o.payuni_ref);
+      if(!o?.payuni_ref&&!o?.payuni_group_ref)return json({error:"請重新確認訂單"},409);
+      const response=await reconcile(o.payuni_group_ref||o.payuni_ref);
       return json({checked:response.ok},response.status);
     }
     if(route==="existing"){
@@ -142,7 +158,7 @@ Deno.serve(async (req: Request) => {
       if(!number||number.length>64||!Number.isSafeInteger(body.amount)||body.amount<=0)return json({error:"請核對訂單資料。"},400);
       const db=createClient(url,secretKey,{auth:{persistSession:false}});
       const eligible=()=>db.from("orders");
-      const filter=(q:any)=>q.eq("user_id",user.id).eq("order_number",number).eq("status","pending_payment")
+      const filter=(q:any)=>q.is("payuni_group_ref",null).eq("user_id",user.id).eq("order_number",number).eq("status","pending_payment")
         .eq("currency","TWD").eq("total_amount",body.amount).is("payment_proof_path",null)
         .is("payuni_trade_no",null).is("payuni_paid_at",null);
       const cols="order_number,total_amount,payuni_ref";
