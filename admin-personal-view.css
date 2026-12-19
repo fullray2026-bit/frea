@@ -6,7 +6,7 @@
 [data-admin-panel="personal"] .admin-toolbar select{width:160px}
 [data-admin-panel="personal"] .admin-toolbar input,[data-admin-panel="personal"] .admin-toolbar select{padding:7px 9px;font-size:13px;min-height:34px}
 [data-admin-panel="personal"] #personalCount{margin-left:auto;font-size:12px;white-space:nowrap}
-.personal-list-table{min-width:1280px}
+
 .personal-list-table .order-summary-row>td:nth-child(2),.personal-list-table .order-summary-row>td:nth-child(4),.personal-list-table .order-summary-row>td:nth-child(5){white-space:nowrap}
 .personal-list-table [data-personal-expanded]>td{padding:7px 10px}
 .personal-read-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
@@ -32,13 +32,6 @@
 #personalCards .personal-order-controls textarea,#personalCards .personal-order-controls select{padding:6px 8px;min-height:32px}
 #personalCards .personal-order-controls .danger{margin-left:auto}
 
-/* Single-line personal-order summaries, matching regular orders. */
-.personal-list-table{table-layout:auto;min-width:1400px}
-.personal-list-table .order-summary-row>td{white-space:nowrap;overflow-wrap:normal}
-.personal-list-table .order-summary-row>td:nth-child(7){min-width:300px}
-.personal-list-table .order-receipt-list{display:inline-flex;align-items:center;flex-wrap:nowrap;gap:12px;white-space:nowrap;line-height:20px}
-.personal-list-table .order-receipt-list .order-receipt-code{display:inline;line-height:inherit}
-
 /* Keep all nine quote amounts in one compact row. */
 #personalCards .personal-quote-costs{grid-template-columns:repeat(6,minmax(90px,1fr)) minmax(140px,1.4fr) minmax(155px,1.4fr) minmax(130px,1.2fr);gap:8px;align-items:stretch;overflow-x:auto;padding-bottom:4px}
 #personalCards .personal-quote-costs>label{grid-column:auto;min-width:0;font-size:11px;white-space:nowrap;align-content:start}
@@ -59,3 +52,62 @@
 #personalCards .personal-line-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 #personalCards .personal-line-actions strong{white-space:nowrap}
 #personalCards .personal-remove-item{font:inherit;font-size:13px;min-height:32px;padding:5px 9px;border:1px solid #ddc4bc;border-radius:5px;color:#a33f35;background:#fffdf9;white-space:nowrap}
+
+#personalCards,#overviewPreview{container-type:inline-size;min-width:0}
+[data-admin-panel="personal"] .admin-toolbar{flex-wrap:wrap}
+[data-admin-panel="personal"] .admin-toolbar input{min-width:140px}
+.personal-list-table [data-personal-read],.personal-list-table [data-personal-editor]{overflow:auto}
+.personal-read-table{min-width:750px}
+#overviewPreview table{table-layout:fixed;background:var(--admin-panel)}
+#overviewPreview table :is(th,td){vertical-align:middle;overflow-wrap:anywhere;box-sizing:border-box}
+#overviewPreview th:first-child{width:108px}
+#overviewPreview th:nth-child(2){width:95px}
+#overviewPreview th:nth-child(3){width:210px}
+#overviewPreview th:nth-child(5){width:230px}
+#overviewPreview table :is(th,td):last-child{text-align:right;white-space:nowrap;width:115px}
+#overviewPreview table td:nth-child(3){font:600 12px ui-monospace,monospace}
+@container (max-width:1100px){
+ .personal-list-table,.personal-list-table .compact-personal,.personal-list-table [data-personal-expanded],.personal-list-table [data-personal-expanded]>td{display:block}
+ .personal-list-table>colgroup,.personal-list-table>thead{display:none}
+ .personal-list-table .compact-personal+.compact-personal{border-top:1px solid var(--admin-line)}
+ .personal-list-table .order-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"number money" "member date" "payment direction" "receipts buttons";align-items:center;padding:12px;gap:6px 4px}
+ .personal-list-table .order-summary-row>td{height:auto;padding:0;border:0;min-width:0}
+ .personal-list-table .order-summary-row>td:nth-child(1){grid-area:number}
+ .personal-list-table .order-summary-row>td:nth-child(2){grid-area:date;text-align:right;font-size:12px;color:#76675a}
+ .personal-list-table .order-summary-row>td:nth-child(3){grid-area:member}
+ .personal-list-table .order-summary-row>td:nth-child(4){grid-area:direction;text-align:right;font-size:12px;color:#76675a}
+ .personal-list-table .order-summary-row>td:nth-child(5){grid-area:payment;text-align:left;font-weight:400}
+ .personal-list-table .order-summary-row>td:nth-child(6){grid-area:money;font-weight:600}
+ .personal-list-table .order-summary-row>td:nth-child(7){grid-area:receipts}
+ .personal-list-table .order-summary-row>td:last-child{grid-area:buttons;justify-self:end}
+ .personal-list-table .order-row-actions button{min-height:38px}
+ #personalCards .personal-order-controls,#personalCards .personal-quote-costs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #personalCards .personal-quote-row,#personalCards .personal-item-content{grid-template-columns:1fr}
+}
+@container (max-width:900px){
+ #overviewPreview table,#overviewPreview tbody{display:block}
+ #overviewPreview thead{display:none}
+ #overviewPreview tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"number money" "member date" "payment kind";gap:6px 4px;align-items:center;border-bottom:1px solid var(--admin-line);padding:12px}
+ #overviewPreview table tbody td{padding:0;border:none;min-width:0;width:auto}
+ #overviewPreview td:first-child{grid-area:date;text-align:right;color:#76675a;font-size:12px}
+ #overviewPreview td:nth-child(2){grid-area:kind;text-align:right;color:#76675a;font-size:12px}
+ #overviewPreview table td:nth-child(3){grid-area:number;font-size:11px;white-space:normal}
+ #overviewPreview td:nth-child(4){grid-area:member}
+ #overviewPreview td:nth-child(5){grid-area:payment}
+ #overviewPreview table tbody td:last-child{grid-area:money;font-weight:600;width:auto}
+}
+@container (max-width:345px){
+ .personal-list-table .order-summary-row{grid-template-areas:"number money" "member date" "direction direction" "payment payment" "receipts buttons";padding:9px}
+ .personal-list-table .order-summary-row>td:nth-child(4){text-align:left}
+ .personal-list-table .order-full-number{white-space:normal;overflow-wrap:anywhere;font-size:10px}
+ #overviewPreview tbody tr{grid-template-areas:"number money" "member date" "kind kind" "payment payment";padding:9px}
+ #overviewPreview td:nth-child(2){text-align:left}
+}
+
+@container (min-width:1150px){
+ #overviewPreview th:first-child{width:13%}
+ #overviewPreview th:nth-child(2){width:12%}
+ #overviewPreview th:nth-child(3){width:22%}
+ #overviewPreview th:nth-child(5){width:23%}
+ #overviewPreview table th:last-child{width:12%}
+}
