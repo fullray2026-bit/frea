@@ -27,7 +27,7 @@
 .member-order{padding:22px 0;border-top:1px solid #e1d5c8;display:grid;grid-template-columns:1fr auto;gap:20px}
 .member-order:last-child{border-bottom:1px solid #e1d5c8}
 .member-order small{display:block;color:var(--muted);margin-top:8px}
-#orderList{max-height:330px;overflow-y:auto;overscroll-behavior:contain;padding-right:10px;scrollbar-gutter:stable}
+#orderList{max-height:max(400px,52vh);overflow-y:auto;overscroll-behavior:contain;padding-right:10px;scrollbar-gutter:stable}
 .member-logout{display:block;margin:34px auto 0;border:0;background:transparent;text-decoration:underline;color:var(--muted);cursor:pointer;font:inherit}
 .member-identity{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 24px}.member-identity>div{padding:14px 16px;border:1px solid #e1d5c8;border-radius:10px;background:#faf7f2}.member-identity span{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}.member-identity strong{font-weight:500}.membership-extra{grid-column:1/-1;padding:18px;border:1px solid #e1d5c8;border-radius:12px;background:#faf7f2}.membership-extra h3{margin:0 0 14px;font-size:18px;font-weight:400}.membership-help{grid-column:1/-1;margin:0;color:var(--muted);font-size:13px;line-height:1.7}.application-status{padding:14px 16px;border-radius:10px;background:#edf4eb;color:#42613b;margin-bottom:20px}.application-status.is-pending{background:#f7f1e8;color:#7c6248}.application-status.is-rejected{background:#f8ece8;color:#8b3e2f}
 #loginView .auth-head p{margin-bottom:4px}
@@ -157,7 +157,7 @@
 <section id="combineBar" hidden aria-label="合併付款">
 <div class="combine-row"><label><input type="checkbox" id="combineAll">全選可合併訂單</label>
 <span id="combineAmount" aria-live="polite"></span><button type="button" id="combinePay" disabled>合併付款</button></div>
-<p>選擇兩筆以上，以同一組 ATM 帳號付款。各筆運費照原單計算，已開始付款的訂單無法加入。</p></section>
+<p>一般訂單與代購單可一起勾選，用同一組 ATM 帳號付款。各筆運費照原單計算，請先查看代購明細並確認報價。開始付款後無法再變更組合，請勿重複轉帳。</p></section>
 <div id="orderList"></div>
 </section>
 <section class="member-panel" data-member-panel="delivery" hidden>
@@ -306,4 +306,4 @@
   const session=localStorage.getItem(SESSION_KEY);
   if(session){showMember(session);}
 })();
-</script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010-compact"></script><script src="member-order-details.js?v=atm-status-20261216-1"></script><script src="member-auth.js?v=payuni-combined-v1"></script><script src="site-header.js?v=20261105-account-cart"></script></body></html>
+</script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js"></script><script src="supabase-config.js"></script><script src="member-address-book.js?v=20261010-compact"></script><script src="member-order-details.js?v=personal-atm-20261219-1"></script><script src="member-auth.js?v=personal-atm-20261219-1"></script><script src="site-header.js?v=20261105-account-cart"></script></body></html>
