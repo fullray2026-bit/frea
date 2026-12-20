@@ -15,7 +15,7 @@
     const deduction=num('deduction'),deductionLabel=card.querySelector('[data-quote-deduction-label]')?.value.trim()||'減項';
     const deductionCurrency=card.querySelector('[data-quote-deduction-currency]')?.value||currency;
     const sourceDeduction=deductionCurrency===sourceCurrency?deduction:0,directDeduction=deductionCurrency===currency?deduction:0;
-    return {shipping,deduction,deductionLabel,deductionCurrency,sourceDeduction,directDeduction,japan,currency:japan?'JPY':'TWD',sourceCurrency:japan?'TWD':'JPY',units,quantities,lines,unitCurrencies,subtotal:sourceSubtotal,directSubtotal,rate,domestic,fees,international,taiwan,other,total:Math.round((sourceSubtotal+domestic-sourceDeduction)*rate+directSubtotal+fees+international+taiwan+other-directDeduction)};
+    return {freight:card.querySelector('.freight')?.freightState,shipping,deduction,deductionLabel,deductionCurrency,sourceDeduction,directDeduction,japan,currency:japan?'JPY':'TWD',sourceCurrency:japan?'TWD':'JPY',units,quantities,lines,unitCurrencies,subtotal:sourceSubtotal,directSubtotal,rate,domestic,fees,international,taiwan,other,total:Math.round((sourceSubtotal+domestic-sourceDeduction)*rate+directSubtotal+fees+international+taiwan+other-directDeduction)};
   }
   function validate(card,allowIncomplete=false){
     for(const input of card.querySelectorAll('[data-item-name],[data-item-spec],[data-item-quantity]')){
@@ -32,6 +32,38 @@
     if(read(card).total<0){window.alert('減項超過報價總額，請調整金額。');return false;}
     if(read(card).total>2147483647){window.alert('報價金額超出可儲存範圍，請確認輸入數值。');return false;}
     return true;
+  }
+
+  function footerNotes(q,ja) {
+    const {sourceCurrency:src,currency:cur,japan,freight:f}=q;
+    const from=japan?'台灣':'日本',to=japan?'日本':'台灣';
+    const formula=ja?[
+      '（'+src+' 商品小計＋'+(japan?'台湾':'日本')+'国内送料－同通貨の値引き）× 換算レート＋'+cur+' 商品小計＋関税・手数料＋国際送料',
+      '＋'+(japan?'日本':'台湾')+'国内送料＋その他－決済通貨の値引き。合計は'+(japan?'日本円':'台湾ドル')+'で、小数点以下を四捨五入します。'
+    ]:[
+      '（'+src+' 商品小計＋'+from+'國內運費－同幣別減項）× 匯率＋'+cur+' 商品小計＋關稅及手續費＋國際運費',
+      '＋'+to+'國內運費＋其他－結算幣別減項。總金額以'+(japan?'日圓':'新台幣')+'計算，四捨五入至整元。'
+    ];
+    const rules=[];
+    if(japan||!f||f.manual||!f.base||!f.step||!f.rate){
+      rules.push(ja?'国際送料は費用明細に記載の金額をご確認ください。':'國際運費以費用明細所列的'+(japan?'日圓':'新台幣')+'金額為準。');
+    }else{
+      const base=f.base/1000,step=f.step/1000;
+      const price=kg=>'NT$'+(kg*f.rate).toLocaleString('zh-TW',{maximumFractionDigits:3});
+      if(ja){
+        rules.push('最初の '+base+' kg までは '+price(base)+'、以降 '+step+' kg ごとに '+price(step)+' を加算します。',
+          '超過分は '+step+' kg 単位で切り上げます。実重量には外箱と梱包材を含みます。');
+      }else{
+        rules.push('首重 '+base+' 公斤 '+price(base)+'，未滿 '+base+' 公斤以 '+base+' 公斤計費。續重每 '+step+' 公斤加收 '+price(step)+'，',
+          '不足 '+step+' 公斤以 '+step+' 公斤計費。包裹實重包含外箱及必要保護包材。');
+      }
+      if(f.volume&&f.factor){
+        const divisor=f.factor.toLocaleString('zh-TW');
+        rules.push(ja?'容積重量（kg）＝縦 × 横 × 高さ（cm）÷ '+divisor+'。実重量と容積重量の大きい方を適用します。':
+          '材積重量（kg）＝長 × 寬 × 高（cm）÷ '+divisor+'，包裹實重與材積重量取較大者計費。');
+      }
+    }
+    return [[ja?'計算方法':'報價方式',formula],[ja?'国際送料':'國際運費',rules]];
   }
 
   async function render(request,q){
@@ -66,17 +98,29 @@
         y+=chunk.length*28+8;rule();y+=26;
       }
     });
-    ensure(420);y+=8;text('費用明細',L,y,25);y+=36;
+    // Reserve the notes only on the final sheet, keeping the total with its cost rows.
+    const notes=footerNotes(q,ja).map(([title,lines])=>[title,lines.flatMap(line=>wrap(line,R-L-108,18))]);
+    const footerY=1604-26*notes.reduce((n,[,lines])=>n+lines.length,0);
     const origin=japan?'台灣':'日本',destination=japan?'日本':'台灣';
     const costs=[['商品小計（'+currency+'）',money(q.directSubtotal,currency)],['商品小計（'+source+'）',money(q.subtotal,source)],[origin+'國內運費（'+source+'）',money(q.domestic,source)],['匯率（'+source+' → '+currency+'）',String(q.rate)],['商品與運費換算（'+currency+'）',money((q.subtotal+q.domestic-q.sourceDeduction)*q.rate,currency)],['關稅及手續費（'+currency+'）',money(q.fees,currency)],['國際運費'+(q.shipping.percent===100?'':ja?' '+(100-q.shipping.percent)+'%引':q.shipping.percent===90?' 九折':' 八折')+'（'+currency+'）',money(q.international,currency)],[destination+'國內運費（'+currency+'）',money(q.taiwan,currency)],['其他（'+currency+'）',money(q.other,currency)]];
     const orderedCosts=[costs[0],costs[1],costs[5],costs[2],costs[6],costs[3],costs[7],costs[4],costs[8]];
     if(q.deduction>0)orderedCosts.push(['減項：'+q.deductionLabel+'（'+q.deductionCurrency+'）','−'+money(q.deduction,q.deductionCurrency)]);
+    let costHeight=44+90+(japan?104:0);
+    for(let i=0;i<orderedCosts.length;i+=2){
+      costHeight+=Math.max(...orderedCosts.slice(i,i+2).map(c=>wrap(c[0],365,20).length))*26+12;
+    }
+    if(y+costHeight>footerY-12)newPage();
+    y+=8;text('費用明細',L,y,25);y+=36;
     for(let i=0;i<orderedCosts.length;i+=2){const pair=orderedCosts.slice(i,i+2),labels=pair.map(c=>wrap(c[0],365,20));const h=Math.max(...labels.map(x=>x.length))*26+12;ensure(h);pair.forEach((c,j)=>{const x=L+j*570;labels[j].forEach((ln,k)=>text(ln,x+10,y+k*26,20));text(c[1],x+530,y,20,ink,'right');});y+=h;}
     ensure(90);y+=10;ctx.fillStyle=ink;ctx.fillRect(L,y-24,R-L,64);text('報價總金額（'+currency+'）',L+18,y+17,26,'#fff');text(money(q.total,q.currency),R-18,y+17,32,'#fff','right');y+=80;
-    paragraph('計算方式：（' + source + '商品小計＋'+origin+'國內運費－同幣別減項）× 匯率＋' + currency + '商品小計＋關稅及手續費＋國際運費＋'+destination+'國內運費＋其他－結算幣別減項',19,muted);
-    paragraph(japan?'總金額以日圓計算，四捨五入至整元。':'總金額以新台幣計算，四捨五入至整元。',19,muted);
     if(japan){paragraph('付款方式：福岡銀行 ATM 日圓匯款。報價確認後提供帳戶資訊，確認入帳後安排採購。',19,muted);paragraph('請確認報價內容並同意購買後再匯款。',19,muted);}
-    pages.forEach((p,i)=>{ctx=p.getContext('2d');y=1672;rule();text('fréa  |  www.thefrea.com',L,1704,18,muted);text((i+1)+' / '+pages.length,R,1704,18,muted,'right');});
+    y=footerY;rule();y+=40;
+    for(const [label,lines] of notes){
+      font(18,true);ctx.fillStyle='#675446';ctx.fillText(label,L,y);
+      for(const ln of lines){text(ln,L+108,y,18,'#796858');y+=26;}
+      y+=12;
+    }
+    pages.forEach((p,i)=>{ctx=p.getContext('2d');if(i<pages.length-1){y=1672;rule();}text('fréa  |  www.thefrea.com',L,1704,18,muted);text((i+1)+' / '+pages.length,R,1704,18,muted,'right');});
     return pages;
   }
 
