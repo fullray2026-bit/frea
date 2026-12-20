@@ -2,7 +2,9 @@
 "use strict";
 let activeId,latestStatus,dialog,body,controller,sequence=0,opener,previousOverflow;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const money=(v,c)=>new Intl.NumberFormat("zh-TW",{style:"currency",currency:c||"TWD",maximumFractionDigits:2}).format(Number(v)||0);
+const money=(v,c="TWD")=>["TWD","JPY"].includes(c)?
+ (c==="JPY"?"¥":"NT$")+(Number(v)||0).toLocaleString("zh-TW",{maximumFractionDigits:2}):
+ new Intl.NumberFormat("zh-TW",{style:"currency",currency:c||"TWD",maximumFractionDigits:2}).format(Number(v)||0);
 const statuses={pending_payment:"待付款",payment_review:"對帳中",paid:"已收款",processing:"備貨中",shipped:"已出貨",completed:"已完成",cancelled:"已取消"};
 function setup(){
  if(dialog)return;
@@ -60,5 +62,105 @@ function updateStatus(id,label){
  const status=body.querySelector("[data-live-status]");
  if(status)status.textContent=label;
 }
-window.freaOrderDetails={open,updateStatus,close:()=>{if(dialog?.open)dialog.close();}};
+function comboCard(o,entry){
+ const personal=entry.version!==undefined;
+ const q=o.quote_details||{}, items=personal?o.items:o.order_items;
+ const states={quoted:"已報價",confirmed:"客人已確認",purchased:"日本已下單",shipped_unpaid:"出貨待匯款"};
+ if(!items?.length||o.payuni_paid_at||o.payuni_group_ref||
+   (personal ? o.request_number!==entry.number||o.updated_at!==entry.version||!states[o.status]||
+    o.quote_currency!=="TWD"||o.service_direction!=="jp_to_tw"||o.payuni_group_trade_no||Number(o.quote_amount)!==entry.amount
+   : o.order_number!==entry.number||o.status!=="pending_payment"||o.currency!=="TWD"||
+    o.payment_proof_path||o.payuni_trade_no||o.payuni_ref||Number(o.total_amount)!==entry.amount))throw Error("changed");
+ const line=(k,v,c="")=>'<div class="row '+c+'"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+ const nt=v=>money(v,"TWD"), yen=v=>money(v,"JPY");
+ const sums={JPY:0,TWD:0};
+ let priced=true;
+ const products=items.map((x,i)=>{
+   const c=personal&&q.unit_currencies?.[i]!=="TWD"?"JPY":"TWD";
+   const price=personal?q.unit_prices?.[i]:x.unit_price;
+   const amount=personal?Number(price)*Number(x.quantity):Number(x.line_total);
+   const known=price!=null&&price!==""&&Number.isFinite(amount);
+   if(known)sums[c]+=amount;else priced=false;
+   return '<div class="item"><strong>'+esc(personal?x.name:x.product_name)+'</strong><div class="muted">'+
+    esc(x.specification||x.spec||"")+'</div>'+line((known?money(price,c)+" × ":"數量 ")+x.quantity,known?money(amount,c):"未列單價")+'</div>';
+ }).join("");
+ let fees="";
+ if(personal){
+   const jp=Number(q.domestic_shipping_jpy||0), deduction=Number(q.deduction_amount||0);
+   const inYen=q.deduction_currency==="JPY";
+   const discount=line(q.deduction_label==="運費優惠"?"額外運費折抵":q.deduction_label||"減項","−"+(inYen?yen:nt)(deduction),"saving");
+   if(priced&&sums.JPY)fees+=line("商品小計",yen(sums.JPY));
+   if(priced&&sums.TWD)fees+=line("台幣商品小計",nt(sums.TWD));
+   if(q.domestic_shipping_jpy!=null)fees+=line("日本國內運費",yen(jp));
+   if(inYen&&deduction>0)fees+=discount;
+   if(priced&&q.exchange_rate>0&&(sums.JPY||jp))fees+=line("商品與日本運費換算 × "+q.exchange_rate,nt((sums.JPY+jp-(inYen?deduction:0))*q.exchange_rate));
+   if(q.duties_and_fees_twd!=null)fees+=line("關稅及手續費",nt(q.duties_and_fees_twd));
+   const f=q.freight_v1, ship=Number(q.international_shipping_twd);
+   const label=({80:"八折",90:"九折"})[f?.fee_percent];
+   if(label&&Number(f.original_fee)>ship){
+     fees+=line("國際運費",nt(f.original_fee))+line("國際運費"+label,"−"+nt(f.original_fee-ship),"saving");
+   }else if(q.international_shipping_twd!=null)fees+=line("國際運費",nt(ship));
+   if(!inYen&&deduction>0)fees+=discount;
+   if(q.taiwan_shipping_twd!=null)fees+=line("台灣國內運費",nt(q.taiwan_shipping_twd));
+   if(Number(q.other_fees_twd))fees+=line("其他",nt(q.other_fees_twd));
+ }else if(priced){
+   fees=line("明細合計（含已列費用）",nt(sums.TWD));
+   const delta=Math.round((entry.amount-sums.TWD)*100)/100;
+   if(delta)fees+=line("訂單金額差額",nt(delta));
+ }
+ return '<article><div class="cap"><h3>'+esc(entry.number)+'</h3><div class="muted">'+
+   esc(new Date(o.created_at).toLocaleDateString("zh-TW",{timeZone:"Asia/Taipei"}))+"　·　"+
+   esc(personal?states[o.status]:statuses[o.status])+'</div></div>'+products+'<div class="fees">'+fees+'</div>'+
+   line("訂單小計",nt(entry.amount),"subtotal")+'</article>';
+}
+let reviewDialog;
+function closeReview(){reviewDialog?.close();}
+async function review(client,uid,entries,trigger,unchanged,proceed){
+ if(reviewDialog?.open)return;
+ const d=document.createElement("dialog"), abort=new AbortController();
+ reviewDialog=d;
+ d.id="comboDialog";d.setAttribute("aria-labelledby","comboTitle");
+ d.innerHTML='<div class="row head"><div><small>ORDER DETAILS</small><h2 id="comboTitle">合併付款明細</h2></div><button type="button" autofocus aria-label="關閉明細">×</button></div>'+
+ '<div class="body" aria-live="polite">正在讀取訂單明細…</div><div class="row bottom"><div></div><div class="combo-actions"><button type="button">返回訂單</button><button class="pay" type="button" disabled>合併付款</button></div></div>';
+ document.body.appendChild(d);
+ const content=d.querySelector(".body"),[close,back,pay]=d.querySelectorAll("button");
+ close.onclick=back.onclick=()=>d.close();
+ const timer=setTimeout(()=>abort.abort(),15000);
+ d.onclose=()=>{clearTimeout(timer);abort.abort();d.remove();trigger.focus({preventScroll:true});};
+ d.showModal();
+ try{
+   const records=new Map();
+   await Promise.all([true,false].map(async personal=>{
+     const ids=entries.filter(e=>(e.version!==undefined)===personal).map(e=>e.id);
+     for(let i=0;i<ids.length;i+=50){
+       const query=personal?client.from("personal_shopping_requests").select("id,request_number,status,quote_amount,quote_currency,service_direction,created_at,updated_at,payuni_group_ref,payuni_paid_at,payuni_group_trade_no,items,quote_details")
+         :client.from("orders").select("id,order_number,status,total_amount,currency,created_at,payment_proof_path,payuni_paid_at,payuni_trade_no,payuni_ref,payuni_group_ref,order_items(product_name,specification,quantity,unit_price,line_total)");
+       const {data,error}=await query.eq("user_id",uid).in("id",ids.slice(i,i+50)).abortSignal(abort.signal);
+       if(error)throw error;
+       for(const o of data)records.set(personal+":"+o.id,o);
+     }
+   }));
+   if(!d.open)return;
+   if(!unchanged())throw Error("changed");
+   let count=0;
+   const cards=entries.map(e=>{
+     const personal=e.version!==undefined,o=records.get(personal+":"+e.id);
+     if(!o)throw Error("missing");
+     const card=comboCard(o,e);
+     count+=(personal?o.items:o.order_items).length;
+     return card;
+   });
+   d.querySelector("h2").textContent+="（"+count+" 項商品）";
+   content.innerHTML='<div class="cards">'+cards.join("")+'</div><p>各筆運費照原單計算。請核對商品及金額，開始付款後無法拆分，請勿重複轉帳。</p>';
+   d.querySelector(".bottom>div").innerHTML=entries.length+' 筆合計 <strong>'+esc(money(entries.reduce((s,e)=>s+e.amount,0),"TWD"))+'</strong>';
+   pay.disabled=false;
+   pay.onclick=()=>{
+     d.close();
+     if(unchanged())proceed();else window.alert("訂單已變更，請重新核對。");
+   };
+ }catch{
+   if(d.open)content.textContent="訂單可能已變更，或部分明細暫時無法讀取。請返回訂單並重新整理後再試。";
+ }finally{clearTimeout(timer);}
+}
+window.freaOrderDetails={open,updateStatus,review,closeReview,close:()=>{closeReview();if(dialog?.open)dialog.close();}};
 })();

@@ -133,9 +133,10 @@
   let paying=false;
   const choices=()=>Array.from(byId("orderList").querySelectorAll("[data-combine]"));
   function updateCombined(){
-    const inputs=choices(),selected=inputs.filter(b=>b.checked);
+    const inputs=choices();
     byId("combineBar").hidden=inputs.length<2;
     for(const b of inputs){b.parentElement.hidden=inputs.length<2;if(inputs.length<2)b.checked=false;}
+    const selected=inputs.filter(b=>b.checked);
     const all=byId("combineAll");
     all.checked=inputs.length>0&&selected.length===inputs.length;
     all.indeterminate=selected.length>0&&!all.checked;
@@ -143,15 +144,29 @@
     for(const b of inputs){
       const pay=b.closest("article").querySelector("[data-pay-order]");
       if(!pay||paying)continue;
-      const join=selected.length>=2&&b.checked;
-      pay.textContent=join?"合併付款（"+selected.length+"）":"立即付款";
-      pay.dataset.join=join?"1":"0";
+      pay.hidden=selected.length>=2;
     }
-    byId("combinePay").disabled=paying||selected.length<2;
+    byId("combineReview").disabled=byId("combinePay").disabled=paying||selected.length<2;
   }
   byId("combineAll").onchange=e=>{for(const b of choices())b.checked=e.target.checked;updateCombined()};
   byId("orderList").addEventListener("change",updateCombined);
-  byId("combinePay").onclick=()=>payExisting(byId("combinePay"));
+  function reviewCombined(event){
+    if(paying||!currentUser)return;
+    const uid=currentUser.id, selected=choices().filter(b=>b.checked);
+    if(selected.length<2)return;
+    const entries=selected.map(b=>({
+      id:b.closest("article").dataset.memberOrderId, number:b.dataset.combine,
+      version:b.dataset.psVersion, amount:Number(b.dataset.amount)
+    }));
+    const unchanged=()=>currentUser?.id===uid&&!paying&&
+      choices().filter(b=>b.checked).length===entries.length&&
+      selected.every((b,i)=>b.isConnected&&b.checked&&b.dataset.combine===entries[i].number&&
+        Number(b.dataset.amount)===entries[i].amount&&b.dataset.psVersion===entries[i].version);
+    window.freaOrderDetails.review(client,uid,entries,event.currentTarget,unchanged,()=>{
+      if(unchanged())payExisting(byId("combinePay"));
+    });
+  }
+  byId("combineReview").onclick=byId("combinePay").onclick=reviewCombined;
   window.addEventListener("pageshow",event=>{if(event.persisted&&currentUser)renderOrders()});
   async function payExisting(button){
     if(paying||!currentUser)return;
@@ -197,7 +212,7 @@
   function showOrderDetails(event){
     if(event.target.closest(".combine-check"))return;
     const pay=event.target.closest("[data-pay-order]");
-    if(pay){if(event.type==="click")payExisting(pay.dataset.join==="1"?byId("combinePay"):pay);return;}
+    if(pay){if(event.type==="click")payExisting(pay);return;}
     if(event.type==="keydown"&&event.target.closest("button"))return;
     const row=event.target.closest("[data-member-order-id]");
     if(!row||!currentUser)return;
@@ -253,6 +268,7 @@
 
   const paymentKey=o=>[o.payuni_group_ref||o.payuni_ref||"",o.total_amount,!!o.payment_proof_path].join("|");
   async function renderOrders() {
+    window.freaOrderDetails?.closeReview();
     byId("combineBar").hidden=true;
     const target = byId("orderList");
     const owner=currentUser.id;

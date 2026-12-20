@@ -23,3 +23,73 @@
 #orderList .member-order[data-member-order-id]:focus-visible{outline:2px solid #9e8062;outline-offset:3px}
 #orderList .member-order-details-link{display:block;text-align:right;font-size:13px;text-decoration:underline;color:#8f755d;margin-top:8px}
 @media(max-width:600px){.frea-order-dialog{width:calc(100% - 16px);max-height:94dvh;border-radius:12px}.frea-order-dialog .frea-order-dialog-head{padding:14px 16px}.frea-order-dialog-body{padding:16px}.frea-order-dialog th,.frea-order-dialog td{padding:10px 4px;font-size:12px}.frea-order-dialog td:first-child{width:40%}}
+
+#orderList .shop-order{padding:16px 20px;margin:12px 0;border:1px solid #e1d6ca;border-radius:10px;background:white}
+#orderList .shop-order:has(:checked){border-color:#b59a80}
+#orderList .order-actions button[hidden]{display:none!important}
+#orderList .order-actions button{min-height:44px}
+#orderList .order-total{font-weight:600}
+#combineBar .combo-actions,#comboDialog .combo-actions{display:flex;gap:10px}
+#combineReview,#comboDialog button{font-weight:600;line-height:1.4;font-family:inherit;font-size:14px;cursor:pointer;border:1px solid #cdbca9;border-radius:7px;padding:9px 16px;min-height:44px;background:white;color:#503e30}
+#comboDialog button.pay{background:#4b3c31;color:white;border-color:#4b3c31}
+#combineReview:disabled,#comboDialog button:disabled{opacity:.55;cursor:default}
+body:has(#comboDialog[open]){overflow:hidden}
+#comboDialog{font:15px/1.55 "Microsoft JhengHei","PingFang TC",sans-serif;font-variant-numeric:tabular-nums;margin:auto;overflow:hidden}
+#comboDialog *{min-width:0;box-sizing:border-box}
+#comboDialog .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#comboDialog .muted,#comboDialog small{color:#806e60;font-size:13px}
+#comboDialog h2,#comboDialog h3,#comboDialog p{margin:0}
+#comboDialog .bottom strong{font:bold 24px Georgia;margin-left:10px}
+#comboDialog{width:min(1060px,96vw);max-width:none;max-height:94vh;max-height:94dvh;padding:0;color:#493a2e;background:#fffdf9;border:none;border-radius:15px;box-shadow:0 20px 60px #281a1133}
+#comboDialog[open]{display:flex;flex-direction:column}
+#comboDialog::backdrop{background:#3023197a}
+#comboDialog .head,#comboDialog .bottom{padding:16px 24px;flex:none}
+#comboDialog .head{border-bottom:1px solid #e6dbcf}
+#comboDialog .head button{font:26px/1 Arial;padding:0;width:44px;border:0;background:transparent}
+#comboDialog .head h2{font-size:24px}
+#comboDialog .body{padding:18px 24px;overflow:auto;overscroll-behavior:contain}
+#comboDialog .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#comboDialog .cards:has(article:only-child){grid-template-columns:1fr}
+#comboDialog .body article{border:1px solid #dfd2c3;border-radius:10px;background:white;display:flex;flex-direction:column;overflow:hidden}
+#comboDialog .cap{background:#f5efe7;padding:13px 16px}
+#comboDialog .cap h3{font-size:15px;overflow-wrap:anywhere}
+#comboDialog .item{padding:12px 16px;border-bottom:1px solid #eee5db;overflow-wrap:anywhere;font-size:14px}
+#comboDialog .item .row{margin-top:4px}
+#comboDialog .item .muted{font-size:12px}
+#comboDialog .fees{padding:12px 16px;font-size:13px;margin-top:auto}
+#comboDialog .fees .row{padding:2px 0}
+#comboDialog .fees b{font-weight:500;white-space:nowrap}
+#comboDialog .saving{color:#316550}
+#comboDialog .subtotal{margin:0 16px;border-top:1px solid #d7caba;padding:10px 0;font-weight:bold}
+#comboDialog .subtotal b{font-size:19px}
+#comboDialog .body p{margin-top:12px;font-size:13px;color:#766658}
+#comboDialog .bottom{border-top:1px solid #e2d5c7;background:#f6f0e8}
+#comboDialog .bottom .amt{margin-left:10px}
+
+@media(max-width:760px){
+ #orderList .shop-order{padding:12px;font-size:14px}
+ #combineBar .combo-actions{width:100%}
+ #combineBar .combo-actions button,#comboDialog .combo-actions button{flex:1;width:auto;padding-inline:4px;font-size:14px}
+ #comboDialog .bottom strong{font-size:21px}
+ #comboDialog{width:100%;max-height:98vh;max-height:98dvh;border-radius:14px 14px 0 0;margin:auto 0 0}
+#comboDialog .head,#comboDialog .body,#comboDialog .bottom{padding:10px 12px}
+#comboDialog .head h2{font-size:21px}
+#comboDialog .cards{grid-template-columns:1fr;gap:12px}
+#comboDialog .cap,#comboDialog .item,#comboDialog .fees{padding:10px 12px}
+#comboDialog .cap h3{font-size:14px}
+#comboDialog .subtotal{margin:0 12px}
+#comboDialog .fees .row{gap:4px}
+#comboDialog .bottom{flex-direction:column;align-items:stretch;gap:8px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#comboDialog .bottom>div:first-child{display:flex;align-items:center;justify-content:space-between}
+#comboDialog .bottom .combo-actions{width:100%}
+
+}
+
+.auth-layout .auth-panel,.auth-layout .auth-card{min-width:0}
+#comboDialog .body{min-height:0}
+#comboDialog .item,#comboDialog .fees{overflow-wrap:anywhere}
+@media(max-width:360px){
+ #orderList .shop-order{padding:9px;font-size:13px}
+ #combineBar .combine-row{font-size:12px}
+ #comboDialog .head h2{font-size:17px}
+}
