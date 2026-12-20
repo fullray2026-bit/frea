@@ -894,7 +894,7 @@
         '<label>匯率（' + source + ' → ' + currency + '）<input data-quote-rate ' + (autoSpot?'data-auto-spot ':'') + 'type="number" min="0" step="0.0001" value="' + escapeHtml(quote.exchange_rate ?? "") + '" placeholder="' + (japan ? '例如 4.5' : '例如 0.22') + '"></label>' +
         '<label>' + origin + '國內運費（' + source + '）<input data-quote-domestic type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'domestic_shipping_twd' : 'domestic_shipping_jpy'] ?? "") + '" placeholder="0"></label>' +
         '<label>關稅及手續費（' + currency + '）<input data-quote-fees type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'duties_and_fees_jpy' : 'duties_and_fees_twd'] ?? "") + '" placeholder="0"></label>' +
-        '<label>國際運費（' + currency + '）<input data-quote-international type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'international_shipping_jpy' : 'international_shipping_twd'] ?? "") + '" placeholder="0"></label>' +
+        '<label>國際運費原價（' + currency + '）<input data-quote-international type="number" min="0" step="1" value="' + escapeHtml(quote.freight_v1?.original_fee ?? quote[japan ? 'international_shipping_jpy' : 'international_shipping_twd'] ?? "") + '" placeholder="0"></label>' +
         '<label>' + destination + '國內運費（' + currency + '）<input data-quote-taiwan type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'japan_shipping_jpy' : 'taiwan_shipping_twd'] ?? '') + '" placeholder="0"></label>' +
         '<label>其他（' + currency + '）<input data-quote-other type="number" min="0" step="1" value="' + escapeHtml(quote[japan ? 'other_fees_jpy' : 'other_fees_twd'] ?? '') + '" placeholder="0"></label>' +
         '<label>減項說明<input data-quote-deduction-label type="text" maxlength="120" placeholder="例如：運費折抵、手續費優惠" value="' + escapeHtml(quote.deduction_label || '') + '"></label><label>減項金額<div class="personal-unit-currency"><select data-quote-deduction-currency aria-label="減項幣別">' + ['TWD','JPY'].map(c=>'<option value="'+c+'"'+((quote.deduction_currency || currency)===c?' selected':'')+'>'+c+'</option>').join('') + '</select><input data-quote-deduction type="number" min="0" step="1" placeholder="0" value="' + escapeHtml(quote.deduction_amount ?? '') + '"></div></label>' +
@@ -907,7 +907,7 @@
     }).join("");
     target.querySelectorAll('.personal-quote-sheet').forEach(sheet=>{
       const grid=sheet.querySelector('.freight-grid');
-      grid.insertBefore(sheet.querySelector('[data-quote-international]').closest('label'),grid.querySelector('button'));
+      grid.insertBefore(sheet.querySelector('[data-quote-international]').closest('label'),grid.querySelector('.freight-discount'));
     });
     window.FreaPersonalView.compact(target,filtered,{purchaseOrders,relations:window.FreaPurchaseRelations,inventory:window.FreaInventory?.editorData(),money:formatMoney,day:overviewDay,labels:personalStatusLabels,safeUrl:safeHttpUrl});
     target.querySelectorAll("[data-personal-id]").forEach(card=>recalculatePersonalQuote(card));
@@ -976,7 +976,7 @@
       exchange_rate: quoteNumber(card, "[data-quote-rate]"),
       [japan ? 'domestic_shipping_twd' : 'domestic_shipping_jpy']: Math.round(quoteNumber(card, "[data-quote-domestic]")),
       [japan ? 'duties_and_fees_jpy' : 'duties_and_fees_twd']: Math.round(quoteNumber(card, "[data-quote-fees]")),
-      [japan ? 'international_shipping_jpy' : 'international_shipping_twd']: Math.round(quoteNumber(card, "[data-quote-international]")),
+      [japan ? 'international_shipping_jpy' : 'international_shipping_twd']: calc.international,
       [japan ? 'japan_shipping_jpy' : 'taiwan_shipping_twd']: Math.round(quoteNumber(card, "[data-quote-taiwan]")),
       [japan ? 'other_fees_jpy' : 'other_fees_twd']: Math.round(quoteNumber(card, "[data-quote-other]"))
     };
@@ -1464,7 +1464,7 @@
     if (button) savePersonalRequest(button.closest(".admin-order"));
   });
   byId("personalCards").addEventListener("input", event => {
-    if(event.target.matches('[data-freight],[data-volume],[data-quote-international],[data-item-quantity]')){
+    if(event.target.matches('[data-freight-discount],[data-freight],[data-volume],[data-quote-international],[data-item-quantity]')){
       return recalculatePersonalQuote(event.target.closest('.admin-order'),event.target);
     }
     if(event.target.matches("[data-quote-rate]")){

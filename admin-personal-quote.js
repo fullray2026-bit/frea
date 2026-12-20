@@ -6,7 +6,7 @@
     const units=[...card.querySelectorAll('[data-quote-unit]')].map(i=>Math.max(0,Math.round(Number(i.value)||0)));
     const quantities=[...card.querySelectorAll('[data-quote-unit]')].map(i=>Math.max(1,Math.round(Number(i.closest(".personal-quote-row").querySelector("[data-item-quantity]")?.value ?? i.dataset.quantity)||1)));
     const lines=units.map((v,i)=>v*quantities[i]);const subtotal=lines.reduce((a,b)=>a+b,0);
-    const rate=num('rate',false),domestic=num('domestic'),fees=num('fees'),international=num('international'),taiwan=num('taiwan'),other=num('other');
+    const rate=num('rate',false),domestic=num('domestic'),fees=num('fees'),shipping=window.FreaFreight.amount(card),international=shipping.net,taiwan=num('taiwan'),other=num('other');
     const japan=card.dataset.serviceDirection==='tw_to_jp';
     const sourceCurrency=japan?'TWD':'JPY', currency=japan?'JPY':'TWD';
     const unitCurrencies=[...card.querySelectorAll('[data-quote-unit]')].map(i=>{const c=i.closest('.personal-quote-row').querySelector('[data-quote-currency]')?.value;return ['TWD','JPY'].includes(c)?c:sourceCurrency;});
@@ -15,7 +15,7 @@
     const deduction=num('deduction'),deductionLabel=card.querySelector('[data-quote-deduction-label]')?.value.trim()||'減項';
     const deductionCurrency=card.querySelector('[data-quote-deduction-currency]')?.value||currency;
     const sourceDeduction=deductionCurrency===sourceCurrency?deduction:0,directDeduction=deductionCurrency===currency?deduction:0;
-    return {deduction,deductionLabel,deductionCurrency,sourceDeduction,directDeduction,japan,currency:japan?'JPY':'TWD',sourceCurrency:japan?'TWD':'JPY',units,quantities,lines,unitCurrencies,subtotal:sourceSubtotal,directSubtotal,rate,domestic,fees,international,taiwan,other,total:Math.round((sourceSubtotal+domestic-sourceDeduction)*rate+directSubtotal+fees+international+taiwan+other-directDeduction)};
+    return {shipping,deduction,deductionLabel,deductionCurrency,sourceDeduction,directDeduction,japan,currency:japan?'JPY':'TWD',sourceCurrency:japan?'TWD':'JPY',units,quantities,lines,unitCurrencies,subtotal:sourceSubtotal,directSubtotal,rate,domestic,fees,international,taiwan,other,total:Math.round((sourceSubtotal+domestic-sourceDeduction)*rate+directSubtotal+fees+international+taiwan+other-directDeduction)};
   }
   function validate(card,allowIncomplete=false){
     for(const input of card.querySelectorAll('[data-item-name],[data-item-spec],[data-item-quantity]')){
@@ -68,7 +68,7 @@
     });
     ensure(420);y+=8;text('費用明細',L,y,25);y+=36;
     const origin=japan?'台灣':'日本',destination=japan?'日本':'台灣';
-    const costs=[['商品小計（'+currency+'）',money(q.directSubtotal,currency)],['商品小計（'+source+'）',money(q.subtotal,source)],[origin+'國內運費（'+source+'）',money(q.domestic,source)],['匯率（'+source+' → '+currency+'）',String(q.rate)],['商品與運費換算（'+currency+'）',money((q.subtotal+q.domestic-q.sourceDeduction)*q.rate,currency)],['關稅及手續費（'+currency+'）',money(q.fees,currency)],['國際運費（'+currency+'）',money(q.international,currency)],[destination+'國內運費（'+currency+'）',money(q.taiwan,currency)],['其他（'+currency+'）',money(q.other,currency)]];
+    const costs=[['商品小計（'+currency+'）',money(q.directSubtotal,currency)],['商品小計（'+source+'）',money(q.subtotal,source)],[origin+'國內運費（'+source+'）',money(q.domestic,source)],['匯率（'+source+' → '+currency+'）',String(q.rate)],['商品與運費換算（'+currency+'）',money((q.subtotal+q.domestic-q.sourceDeduction)*q.rate,currency)],['關稅及手續費（'+currency+'）',money(q.fees,currency)],['國際運費'+(q.shipping.percent===100?'':ja?' '+(100-q.shipping.percent)+'%引':q.shipping.percent===90?' 九折':' 八折')+'（'+currency+'）',money(q.international,currency)],[destination+'國內運費（'+currency+'）',money(q.taiwan,currency)],['其他（'+currency+'）',money(q.other,currency)]];
     const orderedCosts=[costs[0],costs[1],costs[5],costs[2],costs[6],costs[3],costs[7],costs[4],costs[8]];
     if(q.deduction>0)orderedCosts.push(['減項：'+q.deductionLabel+'（'+q.deductionCurrency+'）','−'+money(q.deduction,q.deductionCurrency)]);
     for(let i=0;i<orderedCosts.length;i+=2){const pair=orderedCosts.slice(i,i+2),labels=pair.map(c=>wrap(c[0],365,20));const h=Math.max(...labels.map(x=>x.length))*26+12;ensure(h);pair.forEach((c,j)=>{const x=L+j*570;labels[j].forEach((ln,k)=>text(ln,x+10,y+k*26,20));text(c[1],x+530,y,20,ink,'right');});y+=h;}
@@ -119,13 +119,23 @@ window.FreaFreight = (() => {
   function item(value) {
     return '<div class="freight-item">'+field('grams','單件重 (g)',value)+'<small data-line-weight></small></div>';
   }
+  function amount(card) {
+    const original=Math.max(0,Math.round(Number(card.querySelector('[data-quote-international]')?.value)||0));
+    const value=Number(card.querySelector('[data-freight-discount]')?.value);
+    const percent=[80,90].includes(value)?value:100;
+    return {original,percent,net:Math.round(original*percent/100)};
+  }
   function panel(quote, japan) {
     const s=quote.freight_v1||{};
     const manual=japan || (quote.freight_v1?s.manual!==false:quote.international_shipping_twd!=null && quote.international_shipping_twd!=='');
     return '<section aria-label="國際運費" class="freight '+(japan?'freight-jpy':'')+'" data-manual="'+manual+'" data-saved="'+!!quote.freight_v1+'">'+
       '<div class="freight-grid freight-main"><label>商品合計 (g)<output data-weight-sum></output></label>'+
       field('parcel','包裹實重 (g)',s.parcel_g)+
-      (japan?'':'<label>計費重量<output data-billed></output></label><button type="button" data-auto-freight></button>')+'</div>'+
+      (japan?'':'<label>計費重量<output data-billed></output></label>')+
+      '<label class="freight-discount">運費優惠<select data-freight-discount>'+
+      [[100,'不折扣'],[90,'九折'],[80,'八折']].map(([value,label])=>'<option value="'+value+'"'+(s.fee_percent===value?' selected':'')+'>'+label+'</option>').join('')+
+      '</select></label><label>折後運費<output data-net-fee></output></label>'+
+      (japan?'':'<button type="button" data-auto-freight></button>')+'</div>'+
       (japan?'<span data-freight-info>手動計費</span>':
       '<label class="freight-toggle"><input type="checkbox" data-volume '+(s.volume?'checked':'')+'>材積計算</label>'+
       '<div class="freight-grid" data-dimensions hidden>'+field('length','外箱長 (cm)',s.length,10000,0.1)+field('width','外箱寬 (cm)',s.width,10000,0.1)+field('height','外箱高 (cm)',s.height,10000,0.1)+field('factor','材積係數',s.factor??6000)+
@@ -186,7 +196,7 @@ window.FreaFreight = (() => {
       const billed=actual&&!invalid?base+Math.ceil(Math.max(0,chargeable-base)/step)*step:0;
       const total=Math.round(billed*rate/1000);
       if(!manual && total>2147483647)invalid='運費過高，請核對尺寸及係數';
-      if(!manual && target)fee.value=billed&&!invalid?total:'';
+      if(!manual && target && !target.matches('[data-freight-discount]'))fee.value=billed&&!invalid?total:'';
       button.disabled=!manual;
       button.textContent=manual?'手動 · 恢復自動':'自動';
       button.title=manual?'按此恢復自動計費':'直接修改國際運費即可切換為手動計費';
@@ -201,11 +211,15 @@ window.FreaFreight = (() => {
     }
     box.querySelector('[data-freight-info]').textContent=message;
     if(target && (box.dataset.saved==='true'||target.closest('.freight,.freight-item')||target===fee))box.dataset.saved='true';
+    const shipping=amount(card);
+    state.original_fee=fee.value===''?null:shipping.original;
+    state.fee_percent=shipping.percent;
+    box.querySelector('[data-net-fee]').textContent=fee.value===''||!fee.validity.valid?'—':(japan?'¥':'NT$')+shipping.net.toLocaleString('zh-TW');
     box.freightState=state;
   }
   function details(card) {
     const box=card.querySelector('.freight');
     return box?.dataset.saved==='true'?{freight_v1:box.freightState}:{};
   }
-  return {item,panel,refresh,details};
+  return {item,panel,refresh,details,amount};
 })();
