@@ -1,0 +1,23 @@
+#adminShell .admin-main:has(>.admin-view:not([hidden])){grid-template-rows:auto auto minmax(min-content,1fr);padding-bottom:16px!important}
+#adminVersion{grid-column:1/-1;grid-row:3;align-self:end;min-width:0;margin-top:12px;border-top:1px solid var(--admin-line);color:#786655;font-size:12px;line-height:1.6}
+#adminVersion .release-line,#adminVersion .release-links{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding-top:8px}
+#adminVersion strong,#adminVersion #releaseNumber{color:var(--admin-dark)}
+#adminVersion small{margin-left:auto;font-size:11px}
+#adminVersion button,#adminVersion a{color:#69513b;text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer}
+#adminVersion button{background:none;border:0;padding:6px 0}
+#adminVersion button::after{content:' ▾'}
+#adminVersion button[aria-expanded=true]::after{content:' ▴'}
+#releaseHistory{border:1px solid var(--admin-line);border-radius:9px;background:var(--admin-panel);padding:4px 16px 8px;margin:6px 0}
+#adminVersion .release-links{justify-content:space-between;padding-bottom:8px}
+#releaseHistory ol{list-style:none;padding:0;margin:0;max-height:340px;overflow:auto}
+#releaseHistory li{display:grid;grid-template-columns:94px 100px minmax(0,1fr);gap:4px 12px;padding:9px 0;border-top:1px solid #e9dfd5;font-variant-numeric:tabular-nums}
+#releaseHistory li span{color:var(--admin-dark);overflow-wrap:anywhere;font-size:13px}
+@media(max-width:680px){
+ #adminVersion .release-line{display:grid;grid-template-columns:1fr auto;gap:0 8px}
+ #adminVersion .release-line strong,#adminVersion small{grid-column:1/-1;margin:0}
+ #adminVersion .release-line button{grid-row:2/4;grid-column:2;min-height:44px}
+ #adminVersion .release-links a{line-height:36px}
+ #releaseHistory{padding:0 10px 4px}
+ #releaseHistory li{grid-template-columns:1fr auto}
+ #releaseHistory li span{grid-column:1/-1}
+}
