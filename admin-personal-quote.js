@@ -122,15 +122,16 @@ window.FreaFreight = (() => {
   function panel(quote, japan) {
     const s=quote.freight_v1||{};
     const manual=japan || (quote.freight_v1?s.manual!==false:quote.international_shipping_twd!=null && quote.international_shipping_twd!=='');
-    return '<section class="freight" data-manual="'+manual+'" data-saved="'+!!quote.freight_v1+'">'+
-      '<div class="freight-bar"><strong>國際運費</strong><span data-freight-info></span></div>'+
-      '<div class="freight-grid"><label>商品合計 (g)<output data-weight-sum></output></label>'+
+    return '<section aria-label="國際運費" class="freight '+(japan?'freight-jpy':'')+'" data-manual="'+manual+'" data-saved="'+!!quote.freight_v1+'">'+
+      '<div class="freight-grid freight-main"><label>商品合計 (g)<output data-weight-sum></output></label>'+
       field('parcel','包裹實重 (g)',s.parcel_g)+
-      (japan?'':'<button type="button" data-auto-freight>使用自動計費</button>')+'</div>'+
-      (japan?'':'<label class="freight-toggle"><input type="checkbox" data-volume '+(s.volume?'checked':'')+'>啟用材積重量計算</label>'+
-      '<div class="freight-grid" data-dimensions hidden>'+field('length','外箱長 (cm)',s.length,10000,0.1)+field('width','外箱寬 (cm)',s.width,10000,0.1)+field('height','外箱高 (cm)',s.height,10000,0.1)+field('factor','材積係數',s.factor??6000)+'</div>'+
-      '<details><summary>本單運費設定</summary><div class="freight-grid">'+field('rate','每公斤 (NT$)',s.rate??250)+field('base','首重 (g)',s.base??1000)+field('step','續重單位 (g)',s.step??500)+'</div></details>')+
-      '<div class="freight-summary" aria-live="polite"></div></section>';
+      (japan?'':'<label>計費重量<output data-billed></output></label><button type="button" data-auto-freight></button>')+'</div>'+
+      (japan?'<span data-freight-info>手動計費</span>':
+      '<label class="freight-toggle"><input type="checkbox" data-volume '+(s.volume?'checked':'')+'>材積計算</label>'+
+      '<div class="freight-grid" data-dimensions hidden>'+field('length','外箱長 (cm)',s.length,10000,0.1)+field('width','外箱寬 (cm)',s.width,10000,0.1)+field('height','外箱高 (cm)',s.height,10000,0.1)+field('factor','材積係數',s.factor??6000)+
+      '<label>材積重量<output data-cubic></output></label><label>採用重量<output data-source></output></label></div>'+
+      '<details><summary aria-label="本單運費設定">⚙ 設定</summary><div class="freight-grid freight-rates">'+field('rate','每公斤 (NT$)',s.rate??250)+field('base','首重 (g)',s.base??1000)+field('step','續重單位 (g)',s.step??500)+'<span data-freight-info></span></div></details>')+
+      '<div class="freight-summary" role="alert"></div></section>';
   }
   function refresh(card, target) {
     const box=card.querySelector('.freight');
@@ -187,12 +188,15 @@ window.FreaFreight = (() => {
       if(!manual && total>2147483647)invalid='運費過高，請核對尺寸及係數';
       if(!manual && target)fee.value=billed&&!invalid?total:'';
       button.disabled=!manual;
-      button.textContent=manual?'使用自動計費':'自動計費中';
+      button.textContent=manual?'手動 · 恢復自動':'自動';
+      button.title=manual?'按此恢復自動計費':'直接修改國際運費即可切換為手動計費';
       message=rate&&base&&step?'每公斤 NT$'+rate+' · 首重 '+kg(base)+' · 續重每 '+kg(step)+' 進位':'';
       state.billed_g=manual?null:billed||null;
       state.volume_g=volume&&cubic?cubic:null;
-      const detail=actual?(parcel?'包裹實重 ':'商品合計 ')+kg(actual)+(volume?' ｜ 材積重 '+kg(cubic):'')+' → '+(manual?'試算 ':'計費 ')+kg(billed):'';
-      box.querySelector('.freight-summary').textContent=invalid||(manual?'保留手動運費 '+(fee.value?'NT$'+fee.value:'')+'。按「使用自動計費」才會重算。':detail||'輸入單件重量或含外箱的包裹實重，也可直接填運費。');
+      box.querySelector('[data-billed]').textContent=billed&&!invalid?(manual?'試算 ':'')+kg(billed):'—';
+      box.querySelector('[data-cubic]').textContent=cubic?kg(cubic):'—';
+      box.querySelector('[data-source]').textContent=!billed||invalid?'—':cubic>actual?'材積重':parcel?'包裹實重':'商品合計';
+      box.querySelector('.freight-summary').textContent=invalid;
       fee.setCustomValidity(invalid);
     }
     box.querySelector('[data-freight-info]').textContent=message;

@@ -112,26 +112,55 @@
  #overviewPreview table th:last-child{width:12%}
 }
 
-#personalCards .freight{margin:10px 0;padding:12px;background:#faf6f0;border:1px solid var(--admin-line);border-radius:8px;white-space:normal}
-#personalCards .freight-bar,#personalCards .freight-item,#personalCards .freight-item label,#personalCards .freight-toggle{display:flex;align-items:center;gap:6px}
-#personalCards .freight-bar{justify-content:space-between;flex-wrap:wrap;font-size:13px}
-#personalCards .freight-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;margin:8px 0}
-#personalCards .freight-grid label{display:grid;gap:4px}
-#personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight-grid button{box-sizing:border-box;width:100%;min-width:0;height:35px;padding:5px 8px;font-size:13px}
-#personalCards .freight-grid output{background:#eee7dd;border-radius:5px}
-#personalCards .freight-toggle input{width:18px;height:18px;min-height:0;accent-color:var(--admin-dark)}
-#personalCards .freight-toggle,#personalCards .freight summary{cursor:pointer;font-size:13px;min-height:30px;line-height:30px}
-#personalCards .freight-summary:not(:empty){background:#edf3ed;padding:7px 10px;border-radius:6px;color:#285947;font-size:13px}
+#personalCards .freight{display:grid;grid-template-columns:1fr 1.2fr 1fr 1.2fr minmax(130px,1fr) 104px 86px;gap:0 12px;align-items:end;margin:6px 0;padding:8px 10px;border-block:1px solid var(--admin-line);white-space:normal;background:#faf6f0}
+#personalCards .freight-jpy{grid-template-columns:repeat(3,minmax(0,180px)) auto}
+#personalCards .freight-grid{display:grid;grid-column:1/-1;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 12px;align-items:end;margin-top:8px;padding-top:7px;border-top:1px solid var(--admin-line)}
+#personalCards .freight-main,#personalCards .freight details{display:contents}
+#personalCards .freight details[open]::details-content{display:contents}
+#personalCards .freight details:not([open]) .freight-rates{display:none}
+#personalCards .freight-rates{grid-template-columns:repeat(3,minmax(0,1fr)) 2.5fr}
+#personalCards .freight-grid label{display:grid;min-width:0;gap:3px;font-size:12px;color:#766456}
+#personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight-grid button,#personalCards .freight summary{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:5px 8px;font-size:13px;line-height:20px}
+#personalCards .freight-grid output{padding-inline:0;font-weight:600;color:var(--admin-ink);overflow-wrap:anywhere}
+#personalCards .freight-grid [data-billed]{color:#236448}
+#personalCards .freight-item,#personalCards .freight-item label,#personalCards .freight-toggle,#personalCards .freight summary,#personalCards [data-auto-freight]{display:flex;align-items:center;gap:6px}
+#personalCards .freight-toggle input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--admin-dark)}
+#personalCards .freight-toggle,#personalCards .freight summary{cursor:pointer;font-size:13px;min-height:32px}
+#personalCards .freight summary{list-style:none;justify-content:center;border:1px solid var(--admin-line);border-radius:6px;background:#fffdf9}
+#personalCards .freight summary::-webkit-details-marker{display:none}
+#personalCards .freight details[open] summary{color:white;background:var(--admin-dark)}
+#personalCards .freight [data-auto-freight]{color:#984706;background:#fff7eb;border:1px solid #e8c79f;justify-content:center;padding-inline:2px;white-space:normal}
+#personalCards .freight [data-auto-freight]:disabled{color:#226747;opacity:1;background:transparent;border-color:transparent;cursor:default}
+#personalCards [data-auto-freight]::before{content:"";width:8px;height:8px;flex:none;background:currentColor;border-radius:50%}
+#personalCards [data-freight-info]{align-self:center;color:#736152;font-size:12px}
+#personalCards [data-dimensions]{order:1}
+#personalCards .freight-rates{order:2}
+#personalCards .freight-summary{order:3;grid-column:1/-1;color:#a33f35;font-size:13px}
+#personalCards .freight-summary:empty{display:none}
+#personalCards .freight-summary:not(:empty){margin-top:6px}
+@container(max-width:950px){
+ #personalCards .freight{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 10px}
+ #personalCards [data-dimensions]{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(max-width:600px){
+ #personalCards .freight,#personalCards [data-dimensions],#personalCards .freight-rates{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:5px;gap:5px 10px}
+ #personalCards .freight-grid:not(.freight-main){padding-inline:0;margin-top:0}
+ #personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight summary,#personalCards .freight-toggle,#personalCards .freight-grid button{min-height:42px}
+ #personalCards .freight-grid input{font-size:16px}
+ #personalCards .freight-grid output{display:flex;align-items:center}
+ #personalCards .freight-toggle{grid-column:1/-1;grid-row:4}
+ #personalCards .freight-grid [data-auto-freight]{font-size:12px}
+}
 #personalCards .freight-item{font-size:12px;white-space:nowrap}
 #personalCards .freight-item input{width:78px}
 #personalCards .personal-item-content{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) auto;align-items:center}
 #personalCards .personal-quote-costs{grid-template-columns:repeat(5,minmax(90px,1fr)) minmax(140px,1.4fr) minmax(155px,1.4fr) minmax(130px,1.2fr)}
 @container(max-width:1100px){
- #personalCards .personal-quote-costs,#personalCards .freight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #personalCards .personal-quote-costs{grid-template-columns:repeat(2,minmax(0,1fr))}
  #personalCards .personal-item-content{grid-template-columns:minmax(0,1fr)}
- #personalCards .freight-grid button{white-space:normal;line-height:1.2;height:auto;min-height:42px;padding:4px}
- #personalCards .freight-grid input,#personalCards .freight-grid output,#personalCards .freight-item input{height:42px;font-size:16px}
- #personalCards .freight-toggle,#personalCards .freight summary{min-height:42px;line-height:42px}
+
+ #personalCards .freight-item input{height:42px;font-size:16px}
+
 }
 @container(max-width:1100px){
  #personalCards .personal-quote-head{display:none}
